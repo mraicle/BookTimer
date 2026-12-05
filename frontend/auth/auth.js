@@ -5,6 +5,7 @@
     const fields = [...form.querySelectorAll("input")];
     const status = document.getElementById("auth-status");
     const studentPreviewLink = document.getElementById("student-preview-link");
+    const managementPreviewLink = document.getElementById("management-preview-link");
     const fill = document.getElementById("fill-sample");
     const submit = form.querySelector("[type=submit]");
     const label = submit.querySelector("[data-submit-label]");
@@ -17,12 +18,14 @@
 
     function report(message, result) {
         if (studentPreviewLink) studentPreviewLink.hidden = true;
+        if (managementPreviewLink) managementPreviewLink.hidden = true;
         status.dataset.result = result;
         ui.announce(status, message);
     }
 
     function clearStatus() {
         if (studentPreviewLink) studentPreviewLink.hidden = true;
+        if (managementPreviewLink) managementPreviewLink.hidden = true;
         status.textContent = "";
         delete status.dataset.result;
     }
@@ -101,6 +104,10 @@
             resetPasswords();
             report(result.message, result.success ? "success" : "error");
             if (studentPreviewLink && result.studentPreview) studentPreviewLink.hidden = false;
+            if (managementPreviewLink && result.managementPreview) {
+                managementPreviewLink.querySelector("a").href = `../provider/index.html?preview=${result.managementPreview}`;
+                managementPreviewLink.hidden = false;
+            }
         } catch {
             resetPasswords();
             report("The preview couldn’t finish. Try again with the sample details.", "error");

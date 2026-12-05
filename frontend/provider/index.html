@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; img-src 'self' blob: file:">
+    <title>BookTimer · Management preview</title>
+    <script src="../shared/theme.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css">
+    <link rel="stylesheet" href="../shared/components.css">
+    <link rel="stylesheet" href="../shared/layout.css">
+    <link rel="stylesheet" href="management.css">
+    <script src="../shared/components.js" defer></script>
+    <script src="management-preview.js" defer></script>
+    <script src="management-views.js" defer></script>
+    <script src="management.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="wordmark" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+            <nav class="section-nav" aria-label="Management navigation">
+                <a href="#overview"><span aria-hidden="true">⌂</span>Overview</a>
+                <a href="#orders"><span aria-hidden="true">≡</span>Orders</a>
+                <a href="#inventory"><span aria-hidden="true">▤</span>Inventory</a>
+                <a href="#pickups"><span aria-hidden="true">◷</span>Pickups</a>
+                <a href="#students"><span aria-hidden="true">◎</span>Students</a>
+                <a href="#reports"><span aria-hidden="true">▥</span>Reports</a>
+            </nav>
+        </aside>
+        <div class="app-content">
+            <header class="topbar">
+                <div class="topbar-start">
+                    <button class="button button-icon nav-trigger" type="button" data-dialog-open="management-navigation" aria-haspopup="dialog" aria-label="Open navigation"><span class="menu-icon" aria-hidden="true"></span></button>
+                    <a class="wordmark compact-brand" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+                    <span class="topbar-title">Management <span aria-hidden="true">/</span><strong id="current-view">Overview</strong></span>
+                </div>
+                <div class="topbar-actions">
+                    <div class="disclosure notification-disclosure" data-disclosure>
+                        <button class="button button-icon" id="notification-trigger" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notifications" data-disclosure-trigger><span class="bell-icon" aria-hidden="true"></span><span id="unread-dot" aria-hidden="true" hidden></span></button>
+                        <section class="disclosure-panel notification-panel" id="notifications" aria-labelledby="notification-title" hidden>
+                            <h2 id="notification-title">Notifications</h2>
+                            <div id="notification-content"></div>
+                        </section>
+                    </div>
+                    <div class="disclosure" data-disclosure>
+                        <button class="button button-icon avatar" type="button" aria-expanded="false" aria-controls="profile-menu" aria-label="Management profile menu" data-disclosure-trigger>MR</button>
+                        <div class="disclosure-panel profile-panel" id="profile-menu" hidden>
+                            <p><strong id="account-name">Morgan Rivera</strong><small id="account-role">Provider preview</small></p>
+                            <a href="#settings">Profile settings</a>
+                            <button type="button" data-dialog-open="appearance-dialog">Appearance</button>
+                            <a href="../auth/login.html">Sign out of preview</a>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <main class="management-page" id="main" tabindex="-1">
+                <aside class="preview-strip" aria-label="Prototype controls">
+                    <div><strong id="preview-label">Provider preview</strong><p id="preview-description">Empty workspace. All activity is simulated.</p></div>
+                    <button class="button button-outline" type="button" data-dialog-open="scenario-dialog">Preview controls</button>
+                </aside>
+                <noscript><p>Enable JavaScript to review the offline management portal.</p></noscript>
+                <div id="management-view"></div>
+            </main>
+        </div>
+    </div>
+
+    <dialog class="dialog drawer" id="management-navigation" aria-labelledby="navigation-title">
+        <div class="dialog-heading"><h2 id="navigation-title">Management</h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close navigation" autofocus>×</button></div>
+        <nav class="section-nav" aria-label="Mobile management navigation">
+            <a href="#overview"><span aria-hidden="true">⌂</span>Overview</a>
+            <a href="#orders"><span aria-hidden="true">≡</span>Orders</a>
+            <a href="#inventory"><span aria-hidden="true">▤</span>Inventory</a>
+            <a href="#pickups"><span aria-hidden="true">◷</span>Pickups</a>
+            <a href="#students"><span aria-hidden="true">◎</span>Students</a>
+            <a href="#reports"><span aria-hidden="true">▥</span>Reports</a>
+        </nav>
+    </dialog>
+    <dialog class="dialog" id="appearance-dialog" aria-labelledby="appearance-title">
+        <div class="dialog-heading"><h2 id="appearance-title">Appearance</h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close appearance" autofocus>×</button></div>
+        <fieldset class="choice-list">
+            <legend>Color theme</legend>
+            <label><input type="radio" name="management-theme" value="light"> Light</label>
+            <label><input type="radio" name="management-theme" value="dark"> Dark</label>
+            <label><input type="radio" name="management-theme" value="system"> System</label>
+        </fieldset>
+    </dialog>
+    <dialog class="dialog" id="scenario-dialog" aria-labelledby="scenario-title">
+        <div class="dialog-heading"><h2 id="scenario-title">Preview controls</h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close preview controls" autofocus>×</button></div>
+        <p>Development only. Activity stays in this page. Loading samples or resetting replaces the current workspace.</p>
+        <div class="scenario-options">
+            <button class="button button-primary" type="button" data-action="samples">Load sample scenario</button>
+            <button class="button button-outline" type="button" data-action="reset">Reset to empty</button>
+        </div>
+        <fieldset class="choice-list">
+            <legend>Simulated role</legend>
+            <label><input type="radio" name="preview-role" value="provider"> Provider</label>
+            <label><input type="radio" name="preview-role" value="owner"> Owner</label>
+        </fieldset>
+        <p>The C++ backend will enforce permissions in the integrated application.</p>
+    </dialog>
+    <dialog class="dialog management-dialog" id="management-dialog" aria-labelledby="management-dialog-title">
+        <div class="dialog-heading"><h2 id="management-dialog-title"></h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close dialog" autofocus>×</button></div>
+        <div id="management-dialog-body"></div>
+    </dialog>
+    <div class="toast" id="management-toast" data-toast hidden>
+        <span class="toast-icon" aria-hidden="true">•</span><p data-toast-message></p>
+        <button class="button button-icon" type="button" data-toast-dismiss aria-label="Dismiss notification">×</button>
+    </div>
+    <div id="announcement" class="visually-hidden" role="status" aria-atomic="true"></div>
+</body>
+</html>

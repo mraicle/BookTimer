@@ -24,7 +24,8 @@
             }
             const destination = destinations.get(email.trim().toLowerCase());
             if (destination && password === samplePassword) {
-                return { success: true, message: `Sample sign-in complete. Intended destination: ${destination}.`, studentPreview: destination === "Student portal" };
+                const role = email.trim().toLowerCase().split("@")[0];
+                return { success: true, message: `Sample sign-in complete. Intended destination: ${destination}.`, studentPreview: role === "student", managementPreview: role === "student" ? "" : role };
             }
             return { success: false, message: "These details did not match a sample sign-in. Use Fill sample details to try again." };
         },

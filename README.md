@@ -82,4 +82,21 @@ The portal starts with an empty catalog, no orders, and no study plans. Open **P
 
 To test checkout, add two available books, update a quantity, and select **Review order**. **Preview a price change** makes the first confirmation show an updated quote for another review. Try cancelling a pending or confirmed order and opening the retained order from the **Cancelled** filter.
 
-The adapter uses December 5, 2026 as its fixed Manila preview date. It warns when any scheduled active order for a plan's title has a pickup date after the latest buy date. A cart rejects quantities above currently available copies, while a submitted sample order reserves no stock. Rejected orders appear in **All orders**. Email and student ID are read-only in the sample profile. These are review assumptions for later API integration.
+The adapter uses December 5, 2026 as its fixed Manila preview date. It identifies pickups scheduled after the latest buy date. Before concluding that a student cannot obtain a book in time, the integrated scheduler must consider other viable orders for that title. The cart uses current availability, with server rechecks planned for checkout and confirmation. Submitted sample orders reserve no stock. Rejected orders appear in **All orders**. Email and student ID are read-only in the sample profile.
+
+## Phase 5 management portal preview
+
+Open `frontend/provider/index.html` for the Provider preview. For the Owner preview, use **Preview controls → Simulated role → Owner**. Either role can also use the universal sign-in page with its fictional account above and then choose **Open management portal preview**. Owners reach **Staff & Access Management** from **Profile settings**.
+
+```powershell
+Start-Process (Resolve-Path .\frontend\provider\index.html).Path
+```
+
+The preview starts without books, orders, or student records. Choose **Preview controls → Load sample scenario** to try multi-item confirmation, an insufficient-stock order, pickup schedules, and terminal history. **Reset to empty** or reload to clear activity. Cover images stay in browser memory, and staff invitations record a fictional status only. The management and student previews have independent data.
+
+### Integration decisions
+
+- Management uses December 6, 2026 as its fixed Manila preview date. Scheduling requires a date, time, and location after order confirmation. Instructions are optional. Past scheduled orders stay actionable until staff reschedule, complete, or cancel them. Confirm pickup time cutoffs and handling of missed collections before integration.
+- Report filters count active orders by placement date, completions by payment date, and cancellations or rejections by transition date. Popular books count collected copies. Inventory alerts use current stock. Confirm reporting date semantics with the Owner.
+- The API must enforce account status and role permissions, validate stock and price, and apply each reservation, release, payment, and order history update atomically. Staff endpoints still need an activation and invitation delivery contract, session revocation rules, and a transactional last-active-Owner check.
+- Confirm production cover storage and validation, inventory bounds, and how viable orders affect late-pickup warnings. Final student UI polish includes singular/plural day labels and compact mobile order filters.

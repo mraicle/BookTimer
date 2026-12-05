@@ -10,10 +10,10 @@ Phase 0 complete: MSYS2 GCC, CMake, Ninja, Asio, SQLite and Crow v1.3.5 verified
 | 2 | Shared frontend foundation | CSS tokens, themes, layout, icons, reusable forms/empty/loading/error states, reduced motion; reviewed desktop/mobile |
 | 3 | Auth UI prototype | universal email sign-in and student-only registration; theme and validation states; mock behavior explicitly labeled |
 | 4 | Student UI prototype | empty catalog, dashboard, plans, catalog/checkout, history/details/cancellation and profile; both themes/device sizes |
-| 5 | Shared management UI prototype | dashboard, add/edit/archive books, inventory, orders, pickup, reports and profile; explicit mock data, responsive controls |
+| 5 | Shared management UI prototype | dashboard, inventory, orders, pickups, student lookup, reports, and Owner-only staff access previews; explicit mock data and responsive controls |
 | 6 | C++ backend foundation and scheduler | root CMake app separate from setup-test, local static serving, SQLite schema/migrations, secure initial Owner provisioning, session/security, tested C++ scheduler, no placeholder auth |
 | 7 | Incremental integration | auth first; provider adds book -> student reads -> study plan -> quote/order -> confirmation/reservation -> pickup -> completion/cancellation; actual DB persistence and authorization; reports/notifications; plan and verify Owner-only Staff & Access Management and secure Provider activation; remove mock mode from actual app |
-| 8 | Testing and presentation | regression tests, mobile and desktop, light/dark/reduced motion, local restart persistence, security review, demo rehearsal and README; public deployment optional only after review |
+| 8 | Testing and presentation | regression tests, mobile and desktop, light/dark/reduced motion, local restart persistence, security review, demo rehearsal and README; final student UI polish includes singular/plural day labels and compact mobile order filters, public deployment optional only after review |
 
 Phases 3–5 are UI modules in one project, not standalone deployments. Define contracts now so connections are not improvised later. Phase 6/7 may be broken into small vertical slices, approved before each. Avoid building two independent backends. Optional features explicitly deferred if schedule tight. Do not declare a phase complete without actual tests and owner review.
 
@@ -53,7 +53,7 @@ Use existing local compiler and pinned Crow. No internet needed during demo afte
 5. Restart the application, verify stored data persists. Show mobile layout with browser devtools or trusted LAN demo if explicitly configured. Keep offline fallback and backups. Public link later only if persistent storage and HTTPS supported; not required for web-based classification.
 
 ## Open implementation decisions / assumptions for owner review
-- Multi-item checkout with one pickup per order, no partial fulfillment; snapshot prices and re-review changed quotes.
+- Approved: multi-item checkout with one pickup per order, no partial fulfillment, cart limits from current availability, server-side rechecks, price snapshots, and explicit review of changed quotes.
 - Required title, author, price, physical stock; optional metadata and cover placeholder, advanced upload optional.
 - Providers and Owners share a management portal. Only Owners manage staff access. Students are the only public sign-ups. Confirm secure invitation delivery and initial Owner provisioning details during backend design. Payment recorded on completion, no gateway. Low-stock default 5. No automatic no-show cancellation. Local date zone Asia/Manila. In-app notifications; polling rather than real-time push. Proposed numerical bounds in schema.
 - Unknown/past restock -> alternative; archived book unavailable; negative slack warning; confirmed extension only, per approved rule. These clarify edge cases not covered in original diagram.
