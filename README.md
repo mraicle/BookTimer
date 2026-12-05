@@ -49,3 +49,23 @@ Start-Process (Resolve-Path .\frontend\showcase\index.html).Path
 ```
 
 The showcase runs from local files and uses sample data. Use the appearance menu to try Light, Dark, and System. The browser stores only the appearance preference when storage is available. Try validating an empty form, archiving and restoring the sample card, opening a table row, and replaying the loading state. Tab and Escape let you check focus behavior and dismiss open panels or dialogs.
+
+## Phase 3 authentication preview
+
+Open `frontend/auth/login.html` and follow **Create a student account** to try registration, or open `frontend/auth/register.html` directly.
+
+```powershell
+Start-Process (Resolve-Path .\frontend\auth\login.html).Path
+```
+
+Use **Fill sample details** on either page. Try submitting empty fields, using an invalid email, confirming a different password, and switching appearance. Password recovery guidance is available from the sign-in page.
+
+To preview routing, sign in using a fictional email from the table and the shared sample password `BookTimerDemo!`. Each case reports its intended destination on the same page.
+
+| Email | Intended destination |
+|---|---|
+| `student@example.test` | Student portal |
+| `provider@example.test` | Management portal |
+| `owner@example.test` | Management portal with Staff & Access Management |
+
+The prototype runs entirely in the browser. Use fictional details only.

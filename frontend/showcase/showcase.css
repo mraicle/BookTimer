@@ -17,37 +17,7 @@
 .hero h1 { line-height: .99; letter-spacing: -.05em; }
 .title-period { color: var(--link); }
 .hero-intro { max-inline-size: 36ch; margin-block: var(--space-4) var(--space-5); color: var(--muted-on-tint); }
-.hero-art { display: none; aspect-ratio: 1.16; inline-size: min(100%, 18rem); position: relative; justify-self: center; color: var(--rose-ink); }
-.art-orbit {
-    position: absolute;
-    inset: 2% 7% 1%;
-    border: 1px solid var(--hero-grid);
-    border-radius: 50%;
-    background-image: linear-gradient(var(--hero-grid) 1px, transparent 1px), linear-gradient(90deg, var(--hero-grid) 1px, transparent 1px);
-    background-size: 17px 17px;
-    background-position: center;
-}
-.art-book { position: absolute; inset: 28% 12% 28%; display: flex; transform: rotate(-10deg); filter: drop-shadow(0 8px 5px #3d231b27); }
-.art-page {
-    position: relative;
-    flex: 1;
-    border: solid var(--book-cover);
-    border-width: 1px 1px 5px;
-    background: var(--book-paper);
-}
-.art-page::after {
-    content: "";
-    position: absolute;
-    inset: 19% 15%;
-    background: repeating-linear-gradient(to bottom, transparent 0 11px, var(--book-line) 11px 12px);
-}
-.art-page-left { transform: skewY(11deg); border-inline-start-width: 5px; border-radius: 10px 16px 2px 5px; }
-.art-page-right { transform: skewY(-11deg); border-inline-end-width: 5px; border-radius: 16px 10px 5px 2px; }
-.art-ribbon { position: absolute; z-index: 1; inset: -5% 21% auto auto; inline-size: 9%; block-size: 61%; background: var(--book-ribbon); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 86%, 0 100%); }
-.art-star, .art-dot { position: absolute; }
-.art-star-top { inset: 7% 8% auto auto; font-size: 2rem; }
-.art-star-bottom { inset: auto auto 9% 9%; font-size: 1.5rem; }
-.art-dot { inset: auto 13% 13% auto; inline-size: .43rem; block-size: .43rem; border-radius: 50%; background: var(--book-ribbon); }
+.hero-art { display: none; }
 
 .showcase-section { margin-block-start: var(--space-6); }
 .showcase-section > h2 { margin-block-end: var(--space-4); }
