@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>BookTimer · Component showcase</title>
+    <script src="../shared/theme.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css">
+    <link rel="stylesheet" href="../shared/components.css">
+    <link rel="stylesheet" href="../shared/layout.css">
+    <link rel="stylesheet" href="showcase.css">
+    <script src="../shared/components.js" defer></script>
+    <script src="showcase.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="wordmark" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+            <nav class="section-nav" aria-label="Showcase sections">
+                <a href="#overview"><span aria-hidden="true">⌂</span>Overview</a>
+                <a href="#controls"><span aria-hidden="true">✦</span>Controls</a>
+                <a href="#data"><span aria-hidden="true">▤</span>Data display</a>
+                <a href="#feedback"><span aria-hidden="true">◌</span>Feedback</a>
+            </nav>
+            <div class="sidebar-note">
+                <span class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            </div>
+        </aside>
+
+        <div class="app-content">
+            <header class="topbar">
+                <div class="topbar-start">
+                    <button class="button button-icon nav-trigger" type="button" data-dialog-open="mobile-navigation" aria-label="Open navigation" aria-haspopup="dialog"><span class="menu-icon" aria-hidden="true"></span></button>
+                    <a class="wordmark compact-brand" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+                    <span class="topbar-title">Design system <span aria-hidden="true">/</span> Components</span>
+                </div>
+                <div class="topbar-actions">
+                    <div class="disclosure" data-disclosure data-theme-control>
+                        <button class="button button-outline theme-trigger" type="button" aria-label="Appearance: Light" aria-expanded="false" aria-controls="appearance-panel" data-disclosure-trigger>
+                            <span class="theme-icon" aria-hidden="true" data-theme-icon>☀</span><span class="theme-label" aria-hidden="true" data-theme-label>Light</span><span class="chevron" aria-hidden="true"></span>
+                        </button>
+                        <div class="disclosure-panel" id="appearance-panel" hidden>
+                            <fieldset class="choice-list">
+                                <legend>Appearance</legend>
+                                <label><input type="radio" name="appearance" value="light" checked> Light</label>
+                                <label><input type="radio" name="appearance" value="dark"> Dark</label>
+                                <label><input type="radio" name="appearance" value="system"> System</label>
+                            </fieldset>
+                        </div>
+                    </div>
+                    <div class="disclosure" data-disclosure>
+                        <button class="button button-icon avatar" type="button" aria-label="Sample profile" aria-expanded="false" aria-controls="profile-panel" data-disclosure-trigger>BT</button>
+                        <div class="disclosure-panel profile-panel" id="profile-panel" hidden>
+                            <p><strong>Sample profile</strong><small>Showcase only</small></p>
+                            <button type="button" data-dialog-open="profile-dialog">View sample profile</button>
+                            <button type="button" id="profile-appearance">Appearance settings</button>
+                            <a href="#feedback">Help and feedback</a>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="page" id="main" tabindex="-1">
+                <section class="hero" id="overview" aria-labelledby="page-title" tabindex="-1">
+                    <div class="hero-copy">
+                        <p class="eyebrow">Phase 2 · Shared frontend</p>
+                        <h1 id="page-title">Component<br class="hero-break"> showcase<span class="title-period">.</span></h1>
+                        <p class="hero-intro">Try the controls and switch themes to preview BookTimer’s shared interface. This showcase uses sample data only.</p>
+                        <a class="button button-primary" href="#controls">Explore components <span aria-hidden="true">↓</span></a>
+                    </div>
+                    <div class="hero-art" aria-hidden="true">
+                        <div class="art-orbit"></div>
+                        <span class="art-star art-star-top">✦</span>
+                        <span class="art-star art-star-bottom">✧</span>
+                        <div class="art-book">
+                            <div class="art-page art-page-left"></div>
+                            <div class="art-page art-page-right"></div>
+                            <div class="art-ribbon"></div>
+                        </div>
+                        <span class="art-dot"></span>
+                    </div>
+                </section>
+
+                <section class="showcase-section" id="controls" aria-labelledby="controls-title" tabindex="-1">
+                    <h2 id="controls-title">Controls</h2>
+                    <div class="panel-grid">
+                        <article class="card">
+                            <h3>Buttons &amp; dialogs</h3>
+                            <p class="muted">Try a preview, a confirmation, or a toast.</p>
+                            <div class="button-row demo-buttons">
+                                <button class="button button-primary" type="button" data-dialog-open="preview-dialog">Open preview</button>
+                                <button class="button button-secondary" type="button" id="show-toast">Show toast</button>
+                                <button class="button button-outline" type="button" id="load-preview">Preview loading</button>
+                                <button class="button button-danger" type="button" data-dialog-open="archive-dialog" id="archive-trigger">Archive sample</button>
+                                <button class="button button-icon bookmark-button" type="button" id="bookmark" aria-label="Bookmark sample" aria-pressed="false"><span class="bookmark-icon" aria-hidden="true"></span></button>
+                            </div>
+                            <div class="sample-note">
+                                <span class="book-mark" aria-hidden="true"></span>
+                                <div><strong>Sample book card</strong><p id="sample-card-note">Try bookmarking or archiving this card.</p></div>
+                                <span class="badge badge-ready" id="sample-card-status">Active</span>
+                            </div>
+                        </article>
+
+                        <article class="card">
+                            <h3>Form fields</h3>
+                            <p class="muted">Submit an empty title to see inline validation.</p>
+                            <form id="example-form" novalidate>
+                                <div class="field">
+                                    <label for="sample-title">Book title <span class="required-mark" aria-hidden="true">*</span></label>
+                                    <input id="sample-title" type="text" placeholder="e.g. The Study Companion" maxlength="100" required aria-describedby="title-error">
+                                    <p class="field-error" id="title-error" hidden>Enter a book title.</p>
+                                </div>
+                                <div class="field-pair">
+                                    <div class="field">
+                                        <label for="sample-subject">Subject</label>
+                                        <select id="sample-subject"><option>General studies</option><option>Literature</option><option>Mathematics</option></select>
+                                    </div>
+                                    <div class="field">
+                                        <label for="sample-password">Sample password</label>
+                                        <div class="password-field">
+                                            <input id="sample-password" type="password" autocomplete="off" placeholder="Optional" aria-describedby="password-error">
+                                            <button class="button password-toggle" type="button" data-password-toggle="sample-password" aria-label="Show sample password">Show</button>
+                                        </div>
+                                        <p class="field-error" id="password-error" hidden>Use at least 8 characters.</p>
+                                    </div>
+                                </div>
+                                <label class="checkbox"><input type="checkbox" id="include-note"> Include a note</label>
+                                <div class="field" id="note-field" hidden>
+                                    <label for="sample-note-input">Note</label>
+                                    <input id="sample-note-input" type="text" maxlength="120">
+                                </div>
+                                <button class="button button-primary" type="submit">Validate example</button>
+                            </form>
+                        </article>
+                    </div>
+                </section>
+
+                <section class="showcase-section" id="data" aria-labelledby="data-title" tabindex="-1">
+                    <h2 id="data-title">Data display</h2>
+                    <div class="panel-grid">
+                        <article class="card">
+                            <h3>Status indicators</h3>
+                            <div class="status-group" role="group" aria-label="Example order statuses">
+                                <span class="badge badge-pending"><span aria-hidden="true">◷</span> Pending</span>
+                                <span class="badge badge-confirmed"><span aria-hidden="true">✓</span> Confirmed</span>
+                                <span class="badge badge-preparing"><span aria-hidden="true">↻</span> Preparing</span>
+                                <span class="badge badge-ready"><span aria-hidden="true">↗</span> Ready for pickup</span>
+                                <span class="badge badge-ready"><span aria-hidden="true">✓</span> Completed</span>
+                                <span class="badge badge-danger"><span aria-hidden="true">×</span> Cancelled</span>
+                                <span class="badge badge-danger"><span aria-hidden="true">−</span> Rejected</span>
+                            </div>
+                            <div class="status-group" role="group" aria-label="Example stock indicators">
+                                <span class="badge badge-ready"><span aria-hidden="true">●</span> In stock · 12</span>
+                                <span class="badge badge-pending"><span aria-hidden="true">◐</span> Low stock · 3</span>
+                                <span class="badge badge-neutral"><span aria-hidden="true">○</span> Out of stock · 0</span>
+                            </div>
+                        </article>
+                        <article class="card">
+                            <h3>Summary cards</h3>
+                            <div class="summary-grid">
+                                <div class="summary-card"><p>Available copies</p><strong>12</strong><span>Sample inventory</span></div>
+                                <div class="summary-card summary-rose"><p>Collected total</p><strong>₱350.00</strong><span>Sample order</span></div>
+                            </div>
+                        </article>
+                    </div>
+                    <article class="card table-card">
+                        <h3 id="example-table-title">Sample order table</h3>
+                        <p class="muted table-hint" id="table-hint">Scroll horizontally to see every column on narrow screens.</p>
+                        <div class="table-scroll" role="region" aria-labelledby="example-table-title" aria-describedby="table-hint" tabindex="0">
+                            <table>
+                                <thead><tr><th scope="col">Reference</th><th scope="col">Book</th><th scope="col">Status</th><th scope="col" class="number">Total</th><th scope="col">Details</th></tr></thead>
+                                <tbody>
+                                    <tr><th scope="row">BT-001</th><td>The Study Companion</td><td><span class="badge badge-ready"><span aria-hidden="true">↗</span> Ready for pickup</span></td><td class="number">₱350.00</td><td><button class="button button-outline" type="button" aria-label="View sample order BT-001" data-order-preview="BT-001">View</button></td></tr>
+                                    <tr><th scope="row">BT-002</th><td>Notes on Modern Literature</td><td><span class="badge badge-pending"><span aria-hidden="true">◷</span> Pending</span></td><td class="number">₱240.00</td><td><button class="button button-outline" type="button" aria-label="View sample order BT-002" data-order-preview="BT-002">View</button></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </article>
+                </section>
+
+                <section class="showcase-section" id="feedback" aria-labelledby="feedback-title" tabindex="-1">
+                    <h2 id="feedback-title">Feedback &amp; states</h2>
+                    <div class="panel-grid state-grid">
+                        <article class="card state-card">
+                            <span class="state-icon" aria-hidden="true"><span class="book-mark"></span></span>
+                            <h3>Nothing on the shelves yet</h3>
+                            <p class="muted">New titles will appear here when they’re added.</p>
+                        </article>
+                        <article class="card state-card" id="loading-demo" aria-busy="false">
+                            <div id="retry-state">
+                                <span class="state-icon state-icon-error" aria-hidden="true">!</span>
+                                <h3>Couldn’t load the preview</h3>
+                                <p class="muted">Try again to reload this sample.</p>
+                            </div>
+                            <div id="loading-state" hidden>
+                                <span class="state-icon" aria-hidden="true"><span class="spinner"></span></span>
+                                <h3>Loading preview</h3>
+                                <div class="skeleton" aria-hidden="true"><span></span><span></span></div>
+                            </div>
+                            <div id="loaded-state" hidden>
+                                <span class="state-icon" aria-hidden="true">✓</span>
+                                <h3>Preview loaded</h3>
+                                <p class="muted">The sample is ready to review.</p>
+                            </div>
+                            <button class="button button-outline" type="button" id="retry">Try again</button>
+                        </article>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <dialog class="dialog drawer" id="mobile-navigation" aria-labelledby="drawer-title">
+        <div class="dialog-heading"><h2 id="drawer-title">Browse components</h2><button type="button" class="button button-icon" data-dialog-close aria-label="Close navigation" autofocus>×</button></div>
+        <nav class="section-nav" aria-label="Mobile showcase sections" data-drawer-links>
+            <a href="#overview">Overview</a><a href="#controls">Controls</a><a href="#data">Data display</a><a href="#feedback">Feedback</a>
+        </nav>
+    </dialog>
+
+    <dialog class="dialog" id="preview-dialog" aria-labelledby="preview-title" aria-describedby="preview-description">
+        <div class="dialog-heading"><h2 id="preview-title">Component preview</h2><button type="button" class="button button-icon" data-dialog-close aria-label="Close preview">×</button></div>
+        <p id="preview-description">Use this dialog pattern to keep short previews in context.</p>
+        <div class="dialog-actions"><button type="button" class="button button-primary" data-dialog-close autofocus>Done</button></div>
+    </dialog>
+
+    <dialog class="dialog" id="archive-dialog" aria-labelledby="archive-title" aria-describedby="archive-description">
+        <h2 id="archive-title">Archive this sample?</h2>
+        <p id="archive-description">This changes the label on the sample card. You can restore it from the showcase.</p>
+        <div class="dialog-actions">
+            <button type="button" class="button button-outline" data-dialog-close autofocus>Keep sample</button>
+            <button type="button" class="button button-danger" id="confirm-archive">Archive sample</button>
+        </div>
+    </dialog>
+
+    <dialog class="dialog" id="profile-dialog" aria-labelledby="profile-title" aria-describedby="profile-description">
+        <h2 id="profile-title">Sample profile</h2>
+        <p id="profile-description">The profile menu groups account, appearance, and help controls. This example represents no account.</p>
+        <div class="dialog-actions"><button type="button" class="button button-primary" data-dialog-close autofocus>Done</button></div>
+    </dialog>
+
+    <div class="toast" id="toast" data-toast hidden>
+        <span class="toast-icon" aria-hidden="true">✓</span>
+        <p id="toast-message" data-toast-message></p>
+        <button class="button button-icon" type="button" id="toast-dismiss" data-toast-dismiss aria-label="Dismiss notification">×</button>
+    </div>
+    <div class="visually-hidden" role="status" id="announcement"></div>
+</body>
+</html>

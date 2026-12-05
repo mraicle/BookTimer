@@ -39,3 +39,13 @@ curl.exe -i http://127.0.0.1:8080/api/database
 Each route should return `200 OK`. The home page shows **Hello, BookTimer!**. The health endpoint returns `{"status":"ok"}`. The database endpoint opens a fresh in-memory SQLite database, runs `SELECT 1`, and returns JSON with `status` set to `ok`, `database` set to `sqlite`, and `result` set to `1`. The database lives only for the duration of the request.
 
 To stop the server, return to its terminal and press **Ctrl+C**.
+
+## Phase 2 component showcase
+
+Open `frontend/showcase/index.html` in a browser, or run this from the repository root in PowerShell.
+
+```powershell
+Start-Process (Resolve-Path .\frontend\showcase\index.html).Path
+```
+
+The showcase runs from local files and uses sample data. Use the appearance menu to try Light, Dark, and System. The browser stores only the appearance preference when storage is available. Try validating an empty form, archiving and restoring the sample card, opening a table row, and replaying the loading state. Tab and Escape let you check focus behavior and dismiss open panels or dialogs.

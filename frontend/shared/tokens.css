@@ -1,0 +1,110 @@
+:root {
+    color-scheme: light;
+    --canvas: #f9f5eb;
+    --surface: #fffcf7;
+    --sidebar: #f5eee3;
+    --text: #493b38;
+    --muted: #786b65;
+    --muted-on-tint: #6e605b;
+    --border: #e9ddd2;
+    --control-border: #8b7066;
+    --accent: #914d55;
+    --accent-hover: #783c45;
+    --on-accent: #fffaf7;
+    --accent-edge: #914d55;
+    --link: #914d55;
+    --focus: #914d55;
+    --rose: #efd8da;
+    --rose-ink: #70434a;
+    --butter: #f3e3ae;
+    --butter-ink: #684a1d;
+    --sage: #e3eadd;
+    --sage-ink: #3e5d37;
+    --lavender: #e8e3f4;
+    --lavender-ink: #50436d;
+    --blue: #e1e8f0;
+    --blue-ink: #344c66;
+    --danger: #943f48;
+    --danger-hover: #802f3b;
+    --danger-edge: #943f48;
+    --danger-tint: #f2d9d8;
+    --danger-ink: #80343c;
+    --neutral: #efe8de;
+    --hero: #f2e4dc;
+    --hero-grid: #ab747126;
+    --book-cover: #91535d;
+    --book-paper: #fff7e6;
+    --book-line: #ddc5b2;
+    --book-ribbon: #b97831;
+    --shadow: 0 12px 30px #493b381a;
+    --scrim: #291a20a6;
+
+    --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: Georgia, "Times New Roman", serif;
+    --text-sm: .875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --heading-sm: 1.35rem;
+    --heading-md: clamp(1.7rem, 1.3rem + 1vw, 2.15rem);
+    --heading-lg: clamp(2.65rem, 1.75rem + 3.4vw, 4.85rem);
+    --space-1: .25rem;
+    --space-2: .5rem;
+    --space-3: .75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --radius-sm: .5rem;
+    --radius-md: .75rem;
+    --radius-lg: 1rem;
+    --target-size: 2.75rem;
+    --transition: 160ms ease;
+    --panel-motion: 190ms ease-out;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #1e191a;
+    --surface: #2a2325;
+    --sidebar: #241e20;
+    --text: #f4e9e3;
+    --muted: #c6b5b3;
+    --muted-on-tint: #c6b5b3;
+    --border: #4c3d40;
+    --control-border: #9e7f85;
+    --accent: #914d55;
+    --accent-hover: #783c45;
+    --accent-edge: #d08a94;
+    --link: #f1b8c1;
+    --focus: #f1b8c1;
+    --rose: #473035;
+    --rose-ink: #f1b8c1;
+    --butter: #483c29;
+    --butter-ink: #f5dc9c;
+    --sage: #303e32;
+    --sage-ink: #c7e0bb;
+    --lavender: #3d344b;
+    --lavender-ink: #e1d4ff;
+    --blue: #303b4a;
+    --blue-ink: #c8e0fd;
+    --danger: #943f48;
+    --danger-hover: #802f3b;
+    --danger-edge: #e69ca6;
+    --danger-tint: #4b2d34;
+    --danger-ink: #f2b6bf;
+    --neutral: #3c3234;
+    --hero: #35282c;
+    --hero-grid: #e6aba327;
+    --book-cover: #ac646e;
+    --book-paper: #eedbc0;
+    --book-line: #b89b85;
+    --book-ribbon: #d19b54;
+    --shadow: 0 12px 30px #10090b66;
+    --scrim: #11090bd1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --transition: 0ms;
+        --panel-motion: 0ms;
+    }
+}
