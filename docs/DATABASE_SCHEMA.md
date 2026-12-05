@@ -1,13 +1,13 @@
 # BookTimer — database specification v1.0
 
-Planning contract, not a migration. Implement reviewed SQL in `database/schema.sql` during backend phase. SQLite, parameterized statements, versioned migrations; `PRAGMA foreign_keys=ON` for every connection; configure busy timeout and handle busy errors; use explicit transactions. Database file belongs in ignored local data directory, not public static root. Fresh database contains no books, orders or study plans. Use an explicit provider provisioning command, and isolated test/demo fixtures only on request.
+Planning contract, not a migration. Implement reviewed SQL in `database/schema.sql` during backend phase. SQLite, parameterized statements, versioned migrations; `PRAGMA foreign_keys=ON` for every connection; configure busy timeout and handle busy errors; use explicit transactions. Database file belongs in ignored local data directory, not public static root. Fresh database contains no books, orders or study plans. Securely provision the initial Owner explicitly, activate Providers through controlled staff invitations, and isolated test/demo fixtures only on request.
 
 ## Tables
 All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generated UTC ISO 8601; date-only fields YYYY-MM-DD in Asia/Manila; convert pickup local date/time to UTC for storage and render in Asia/Manila. Required columns NOT NULL except explicitly optional. Monetary fields integer centavos, quantities integers, CHECK bounds. Foreign keys default RESTRICT; no cascade deletion of order/audit data. Normalize IDs/emails consistently, unique indexed values, no secrets in logs.
 
 | Table | Fields and constraints |
 |---|---|
-| users | id, role CHECK(student/provider), student_id nullable unique (required for students), email unique normalized, full_name, course/year_level/section nullable for provider and required for students, password_hash, active boolean, created_at, updated_at. Login identifiers unambiguous (student IDs cannot contain @). |
+| users | id, role CHECK(student/provider/owner), student_id nullable unique (required for students), email unique normalized, full_name, course/year_level/section nullable for Providers and Owners and required for Students, password_hash, active boolean, created_at, updated_at. Use normalized email for login. Student ID remains a student profile identifier and cannot contain `@`. |
 | sessions | id, token_hash unique, user_id FK, created_at, expires_at, revoked_at nullable; expiry index; CSRF secret or derived token handled securely. |
 | books | id, title, author, price_centavos >=0, stock_on_hand >=0, reserved_stock >=0 and <= stock_on_hand, isbn/publisher/edition/subject/course/year_level/description/cover_path/restock_date nullable, archived_at nullable, created_at, updated_at. Optional unique ISBN only if appropriate editions and data validated. |
 | study_plans | id, student_id FK users, book_id FK, deadline_date, study_days >=0, confirmed_extension_days >=0 default 0, extension_note nullable, created_at, updated_at; UNIQUE(student_id, book_id) for MVP. Do not store computed slack as truth. |
@@ -19,6 +19,10 @@ All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generat
 | notifications | id, user_id FK, order_id nullable FK, book_id nullable FK, type, title, message, created_at, read_at nullable. No sensitive information for other users. |
 
 Optional later: `restock_subscriptions` unique(user_id,book_id), `announcements` (provider authored, text only), settings for low-stock threshold/pickup defaults. If deferred, document and hide unfinished UI. Appearance may remain browser-local.
+
+## Planned staff access records
+
+Design staff authorization, invitation and activation records and an append-only access audit before backend integration. Remember who authorized, activated, revoked or disabled access and when. Separate email authorization from account activation. Activation must use verified, expiring, single-use invitations. Authorizing an email alone cannot create an active session. Staff revocation or disablement must invalidate access, including existing sessions as applicable. Authorize every change server-side, and reject any change that would leave zero active Owners in the same transaction as the access change. No schema migration or provisioning is part of the auth prototype.
 
 ## Relationships
 - One user -> many orders, sessions, plans, notifications.

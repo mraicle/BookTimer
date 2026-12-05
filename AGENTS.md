@@ -9,11 +9,11 @@ Version 1.0 · 2026-12-05 · Planning baseline
 
 ## Engineering rules
 - C++17 or later is the primary programming language. Crow serves HTTP, APIs and local static frontend; SQLite persists data. Plain HTML/CSS/JS is the frontend. No Firebase, Flask, WebAssembly, extra server or framework unless approved.
-- Keep one repo, shared backend and database; do not split student/provider into standalone apps. Prefer small readable modules, explicit names, simple comments and beginner-explainable code over complex abstractions.
+- Keep one repo, shared backend and database; keep the student portal and the shared Provider/Owner management portal in the same app. Prefer small readable modules, explicit names, simple comments and beginner-explainable code over complex abstractions.
 - Match the existing MSYS2 compiler/architecture. Reuse the verified CMake configuration and pinned Crow release where possible. Pin other dependencies; request approval for new packages or system configuration. Never add a custom cryptographic implementation.
 - UI: use shared tokens/components, cream/pastel aesthetic and warm dark mode. No remote CDN/fonts/assets needed at runtime. Respect responsive layouts and reduced motion. Do not redesign approved pages without permission.
 - Normal database starts with zero books and zero orders; no fake live listings. Prototype data must be clearly labeled and isolated. Demo fixtures must be opt-in, separate from real data.
-- Enforce auth, roles, ownership, validation, server prices and state transitions in C++ (not merely in JS). Use prepared SQLite statements, transactions for stock/order writes, foreign keys on each connection. Fail safely; do not expose internal errors or secrets.
+- Enforce auth, account status, roles, access permissions, ownership, validation, server prices and state transitions in C++ (not merely in JS). Use prepared SQLite statements, transactions for stock/order writes, foreign keys on each connection. Fail safely; do not expose internal errors or secrets.
 - Use secure library-backed password hashing (Argon2id preferred); opaque random session tokens, stored hashed, expiry, logout/revocation, HTTP-only cookie, CSRF defenses, rate limits. Do not store passwords, tokens or credentials in Git, browser localStorage or logs. Public deployment requires HTTPS and review.
 - Never delete existing order history as part of cancellation or book archiving. Do not silently mutate quoted order prices. Avoid destructive migrations; preserve data and document backups.
 - Do not auto-commit/push, force-push, delete user files, modify system directories, expose ports publicly, or deploy without owner authorization. Do not read or alter SSH private keys. Build/test inside the repo only.

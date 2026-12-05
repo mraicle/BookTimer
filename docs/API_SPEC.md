@@ -6,45 +6,49 @@ Planning contract; endpoints implemented incrementally. Same-origin Crow server 
 Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "pagination": { "page": 1, "pageSize": 20, "total": 0 } }`. Error `{ "error": { "code": "OUT_OF_STOCK", "message": "Not enough available copies.", "fields": {} } }`. HTTP 200 read/update, 201 create, 400 malformed request, 401 unauthenticated, 403 forbidden role, 404 absent or inaccessible resource, 409 conflict (stock/price/status/duplicate), 422 valid JSON but invalid fields, 429 throttled, 500 generic server error. Avoid leaking whether another user's order exists. Default pagination 20, max 100; whitelist sort/filter. Date-only ISO, timestamp UTC ISO, monetary integers centavos, status enums as in schema. Never return password hash, token hash, internal paths or SQL errors. Expose CSRF token only to appropriate same-origin session; design exact mechanism before auth implementation.
 
 ## Routes
+
+Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
 |---|---|---|
 | GET /, /login, /register | Public | Auth UI / route signed-in users to correct portal |
 | GET /student/* | Student | Student views, server auth guard |
-| GET /provider/* | Provider | Provider views, server auth guard |
+| GET /provider/* | Management | Shared management views, server auth guard |
 | GET /api/health | Public local | Minimal health only, no sensitive environment |
-| POST /api/auth/register | Public | studentId, fullName, course, yearLevel, section, email, password; forces student role |
-| POST /api/auth/login | Public | identifier, password; sets session cookie; returns safe role/profile |
+| POST /api/auth/register | Public | studentId, fullName, course, yearLevel, section, email, password; forces the Student role and rejects client-supplied role or permissions |
+| POST /api/auth/login | Public | email, password; verifies credentials and active status, sets session cookie, and returns safe role/profile and a server-selected destination. Students go to the student portal, Providers and Owners to the shared management portal. |
 | GET /api/auth/me | Signed in | safe profile and role |
 | POST /api/auth/logout | Signed in | revoke session and clear cookie |
 | PATCH /api/profile | Signed in | allowed self fields; no role mutation; sensitive identifier/email changes separate verified flow or deferred |
 | POST /api/auth/change-password | Signed in | currentPassword, newPassword; revoke other sessions; rate limit |
 | GET /api/books | Signed in | student active listings; provider include archived via filter; q, availability, course, page |
 | GET /api/books/{id} | Signed in | book info; archived visible provider or related student plan/history only |
-| POST /api/provider/books | Provider | title, author, priceCentavos, stockOnHand, optional metadata/restockDate |
-| PATCH /api/provider/books/{id} | Provider | editable catalog metadata and price; not reservedStock |
-| POST /api/provider/books/{id}/stock | Provider | new physical count, reason; checks reservations |
-| PATCH /api/provider/books/{id}/restock | Provider | restockDate (nullable) |
-| POST /api/provider/books/{id}/archive | Provider | archive (reason); preserves history |
-| POST /api/provider/books/{id}/restore | Provider | restore listing |
+| POST /api/provider/books | Management | title, author, priceCentavos, stockOnHand, optional metadata/restockDate |
+| PATCH /api/provider/books/{id} | Management | editable catalog metadata and price; not reservedStock |
+| POST /api/provider/books/{id}/stock | Management | new physical count, reason; checks reservations |
+| PATCH /api/provider/books/{id}/restock | Management | restockDate (nullable) |
+| POST /api/provider/books/{id}/archive | Management | archive (reason); preserves history |
+| POST /api/provider/books/{id}/restore | Management | restore listing |
 | GET /api/study-plans | Student | own plans + computed C++ recommendations |
 | POST /api/study-plans | Student | bookId, deadlineDate, studyDays, confirmedExtensionDays, extensionNote |
-| PATCH /api/study-plans/{id} | Owner | same editable fields (bookId immutable) |
-| DELETE /api/study-plans/{id} | Owner | remove personal plan only, never order |
+| PATCH /api/study-plans/{id} | Resource owner | same editable fields (bookId immutable) |
+| DELETE /api/study-plans/{id} | Resource owner | remove personal plan only, never order |
 | POST /api/orders/quote | Student | items [{bookId,quantity}]; returns current totals and availability, not reservation |
 | POST /api/orders | Student | items with expectedUnitPriceCentavos, idempotencyKey; server recomputes; price mismatch 409 with current quote, require confirmation; pending order |
 | GET /api/orders | Student | own orders, status/date filters and pagination |
-| GET /api/orders/{id} | Student owner / provider | full details, item snapshots, payment, timeline, pickup |
-| POST /api/orders/{id}/cancel | Student owner | pending or confirmed only; optional reason |
-| GET /api/provider/orders | Provider | all orders; q (ref/student/title), status, dates, page |
-| POST /api/provider/orders/{id}/transition | Provider | targetStatus, expectedStatus, reason if cancel/reject; enforce state machine |
-| PUT /api/provider/orders/{id}/pickup | Provider | scheduledAt (ISO UTC), location, instructions; allowed active statuses only |
-| GET /api/provider/pickups | Provider | scheduled date range/status |
-| GET /api/provider/students | Provider | operational lookup, minimal data, paginated |
-| GET /api/provider/dashboard | Provider | counts, recent orders, low-stock list |
-| GET /api/provider/reports | Provider | date range, demand, collected revenue and status counts |
+| GET /api/orders/{id} | Student who placed the order / Management | full details, item snapshots, payment, timeline, pickup |
+| POST /api/orders/{id}/cancel | Student who placed the order | pending or confirmed only; optional reason |
+| GET /api/provider/orders | Management | all orders; q (ref/student/title), status, dates, page |
+| POST /api/provider/orders/{id}/transition | Management | targetStatus, expectedStatus, reason if cancel/reject; enforce state machine |
+| PUT /api/provider/orders/{id}/pickup | Management | scheduledAt (ISO UTC), location, instructions; allowed active statuses only |
+| GET /api/provider/pickups | Management | scheduled date range/status |
+| GET /api/provider/students | Management | operational lookup, minimal data, paginated |
+| GET /api/provider/dashboard | Management | counts, recent orders, low-stock list |
+| GET /api/provider/reports | Management | date range, demand, collected revenue and status counts |
 | GET /api/student/dashboard | Student | own plan recommendations, counts and recent orders |
 | GET /api/notifications | Signed in | own notifications and unread count |
-| POST /api/notifications/{id}/read | Owner | mark read |
+| POST /api/notifications/{id}/read | Resource owner | mark read |
+
+Planned Owner-only Staff & Access Management includes authorizing staff emails, issuing activation invitations, listing personnel, revoking access, disabling staff accounts, and auditing changes. Define the exact endpoints and invitation delivery in the backend phase. The server must verify individual permissions, reject removal of the last active Owner, and require secure activation and password authentication even for authorized emails.
 
 Optional later: actual cover upload, restock subscriptions, announcements, account recovery. Document contracts before implementation; no nonfunctional controls in real mode. `/api/database` remains isolated Phase 0 smoke test only, not public production API.
 

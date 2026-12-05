@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta http-equiv="Content-Security-Policy" content="form-action 'none'; connect-src 'none'">
+    <title>BookTimer · Sign in</title>
+    <script src="../shared/theme.js"></script>
+    <link rel="stylesheet" href="../shared/tokens.css">
+    <link rel="stylesheet" href="../shared/components.css">
+    <link rel="stylesheet" href="../shared/layout.css">
+    <link rel="stylesheet" href="../shared/book-illustration.css">
+    <link rel="stylesheet" href="auth.css">
+    <script src="../shared/components.js" defer></script>
+    <script src="prototype.js" defer></script>
+    <script src="auth.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="auth-header">
+        <a class="wordmark" href="login.html"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+        <div class="disclosure" data-disclosure data-theme-control>
+            <button class="button button-outline theme-trigger" type="button" aria-label="Appearance: Light" aria-expanded="false" aria-controls="appearance-panel" data-disclosure-trigger>
+                <span class="theme-icon" aria-hidden="true" data-theme-icon>☀</span>
+                <span class="theme-label" aria-hidden="true" data-theme-label>Light</span>
+                <span class="chevron" aria-hidden="true"></span>
+            </button>
+            <div class="disclosure-panel" id="appearance-panel" hidden>
+                <fieldset class="choice-list">
+                    <legend>Appearance</legend>
+                    <label><input type="radio" name="appearance" value="light" checked> Light</label>
+                    <label><input type="radio" name="appearance" value="dark"> Dark</label>
+                    <label><input type="radio" name="appearance" value="system"> System</label>
+                </fieldset>
+            </div>
+        </div>
+    </header>
+    <main class="auth-shell" id="main" tabindex="-1">
+        <aside class="auth-brand" aria-label="About BookTimer">
+            <div class="hero-art" aria-hidden="true">
+                <div class="art-orbit"></div>
+                <span class="art-star art-star-top">✦</span>
+                <span class="art-star art-star-bottom">✧</span>
+                <div class="art-book">
+                    <div class="art-page art-page-left"></div>
+                    <div class="art-page art-page-right"></div>
+                    <div class="art-ribbon"></div>
+                </div>
+                <span class="art-dot"></span>
+            </div>
+            <div class="brand-caption">
+                <p class="brand-title">Plan for the next chapter.</p>
+                <p>Find your course books and make time to study.</p>
+            </div>
+        </aside>
+        <section class="auth-content" aria-labelledby="auth-title">
+            <h1 id="auth-title">Welcome back</h1>
+            <p class="auth-intro">Sign in to BookTimer with your email address.</p>
+            <div class="preview-note">
+                <p><strong>Prototype preview.</strong> Use fictional details only.</p>
+                <button class="button button-outline" type="button" id="fill-sample" disabled>Fill sample details</button>
+            </div>
+            <noscript><p class="field-error">Enable JavaScript to try the prototype.</p></noscript>
+            <form id="auth-form" data-mode="login" novalidate method="post">
+                <fieldset class="auth-controls" id="auth-controls" disabled aria-label="Sign-in details">
+                    <div class="field">
+                        <label for="email">Email address<span aria-hidden="true" class="required-mark"></span></label>
+                        <input id="email" type="email" autocomplete="username" required aria-describedby="email-error" inputmode="email" autocapitalize="none" spellcheck="false">
+                        <p class="field-error" id="email-error" hidden></p>
+                    </div>
+                    <div class="field">
+                        <label for="password">Password<span aria-hidden="true" class="required-mark"></span></label>
+                        <div class="password-field">
+                            <input id="password" type="password" autocomplete="current-password" required aria-describedby="password-error">
+                            <button class="button password-toggle" type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+                        </div>
+                        <p class="field-error" id="password-error" hidden></p>
+                    </div>
+                    <button class="button button-primary submit-button" type="submit"><span class="spinner" aria-hidden="true" hidden></span><span data-submit-label>Sign in</span></button>
+                </fieldset>
+            </form>
+            <div class="auth-status" id="auth-status" role="status" aria-atomic="true"></div>
+            <p class="auth-link">New to BookTimer? <a href="register.html">Create a student account</a></p>
+            <details class="recovery">
+                <summary>Forgot your password?</summary>
+                <p>Password recovery is unavailable in this preview. Use the sample details above to continue testing.</p>
+            </details>
+        </section>
+    </main>
+</body>
+</html>
