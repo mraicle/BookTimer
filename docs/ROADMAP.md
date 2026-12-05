@@ -1,0 +1,60 @@
+# BookTimer — development roadmap v1.0
+
+## Current state (2026-12-05)
+Phase 0 complete: MSYS2 GCC, CMake, Ninja, Asio, SQLite and Crow v1.3.5 verified via `setup-test/`; GET /, /api/health and /api/database returned HTTP 200, with in-memory SELECT 1; server stopped after test. GitHub SSH push successful, checkpoint de0eb67. This is not an application backend. Phase 1 specification package prepared; owner reviews and installs files before declaring checkpoint. No application code authorized by this document.
+
+## Phases and exit criteria
+| Phase | Scope | Exit criterion |
+|---|---|---|
+| 1 | Master specifications and owner review | six docs installed, reviewed, assumptions accepted/adjusted, committed |
+| 2 | Shared frontend foundation | CSS tokens, themes, layout, icons, reusable forms/empty/loading/error states, reduced motion; reviewed desktop/mobile |
+| 3 | Auth UI prototype | shared login and student registration; theme and validation states; mock behavior explicitly labeled |
+| 4 | Student UI prototype | empty catalog, dashboard, plans, catalog/checkout, history/details/cancellation and profile; both themes/device sizes |
+| 5 | Provider UI prototype | dashboard, add/edit/archive books, inventory, orders, pickup, reports and profile; explicit mock data, responsive controls |
+| 6 | C++ backend foundation and scheduler | root CMake app separate from setup-test, local static serving, SQLite schema/migrations/provisioning, session/security, tested C++ scheduler, no placeholder auth |
+| 7 | Incremental integration | auth first; provider adds book -> student reads -> study plan -> quote/order -> confirmation/reservation -> pickup -> completion/cancellation; actual DB persistence and authorization; reports/notifications; remove mock mode from actual app |
+| 8 | Testing and presentation | regression tests, mobile and desktop, light/dark/reduced motion, local restart persistence, security review, demo rehearsal and README; public deployment optional only after review |
+
+Phases 3–5 are UI modules in one project, not standalone deployments. Define contracts now so connections are not improvised later. Phase 6/7 may be broken into small vertical slices, approved before each. Avoid building two independent backends. Optional features explicitly deferred if schedule tight. Do not declare a phase complete without actual tests and owner review.
+
+## Suggested repository organization (create as needed)
+```
+BookTimer/
+  AGENTS.md
+  README.md
+  .gitignore
+  CMakeLists.txt               # real app, added Phase 6
+  docs/                        # five specifications
+  setup-test/                  # verified Phase 0, preserved
+  frontend/
+    auth/ student/ provider/ shared/ assets/
+  backend/
+    main.cpp routes/ services/ models/ middleware/ scheduler/
+  database/
+    schema.sql migrations/     # no default sample book seed
+  tests/
+  data/                        # local runtime only, ignored
+  build/                       # generated, ignored
+```
+
+Use existing local compiler and pinned Crow. No internet needed during demo after dependencies built and local assets available. Do not use external font/icon CDN. Preserve existing README, add instructions for actual build when ready. Keep `.gitignore` covering nested build directories, local DBs and sidecar files, data/, secrets, logs, generated outputs; verify before committing. Do not stage personal data or SSH keys. Use explicit staged paths, `git diff --cached`, commit/push only by owner. Suggested checkpoint commit: `Finalize BookTimer v1.0 project specifications`.
+
+## Minimum verification suite
+- C++ unit tests: four scheduler outcomes, zero/negative slack, boundaries, missing/stale restock, extension, date math.
+- Integration: empty catalog, provider create/update/archive, student registration/login/logout, role denial, order quote changes, stale stock, multiple items, simultaneous last-copy confirmation (exactly one succeeds), transactional rollback, student eligible cancellation and stock release, later student cancellation denied, provider cancel/reject, pickup assignment/edit, completion, preserved history, restart persistence.
+- Security: unauthorized routes, owner checks, no role escalation, invalid transition, CSRF, password hashing, session expiry/logout, input/SQL injection, XSS, no secrets/logs; rate limits. Test with synthetic accounts only. Public deployment requires separate security and operations review.
+- UI: all roles/auth at 320/375/768/1024/1440px, keyboard and focus, both themes/system, contrast and reduced motion, loading/empty/error states, no horizontal page overflow, duplicate-click protection. User reviews screenshots/working pages before further phases.
+
+## Presentation sequence
+1. Start the real server locally with README commands; health check. Keep two separate sessions (normal browser and private window) or browser profiles. Show student and provider accounts; no credentials in slides or screenshots.
+2. Show fresh empty catalog, add a demonstration title as provider; student refreshes and sees title, price and stock. Use clearly fictional data.
+3. Add study plan, explain C++ formula and four outcomes using controlled scenarios; no need for internet. Show relevant `.cpp` code and tests to teacher.
+4. Order one or more books, review pricing, pending status. Provider confirms, demonstrates reservation, assigns pickup, marks ready. Student sees updated details. Complete one order, cancel a separate eligible one, verify history and stock release.
+5. Restart the application, verify stored data persists. Show mobile layout with browser devtools or trusted LAN demo if explicitly configured. Keep offline fallback and backups. Public link later only if persistent storage and HTTPS supported; not required for web-based classification.
+
+## Open implementation decisions / assumptions for owner review
+- Multi-item checkout with one pickup per order, no partial fulfillment; snapshot prices and re-review changed quotes.
+- Required title, author, price, physical stock; optional metadata and cover placeholder, advanced upload optional.
+- Provider = admin in v1; no public provider sign-up. Payment recorded on completion, no gateway. Low-stock default 5. No automatic no-show cancellation. Local date zone Asia/Manila. In-app notifications; polling rather than real-time push. Proposed numerical bounds in schema.
+- Unknown/past restock -> alternative; archived book unavailable; negative slack warning; confirmed extension only, per approved rule. These clarify edge cases not covered in original diagram.
+- Exact auth library and production hosting not yet chosen. Secure library dependency approval needed before implementation; no invented security claims. Actual institution branding permission, account verification/recovery and real-data retention policy needed before public/institutional use. Reports/cover upload/restock subscriptions/announcements may be deferred explicitly if necessary.
