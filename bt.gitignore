@@ -1,0 +1,12 @@
+build/
+cmake-build-*/
+*.exe
+*.obj
+*.o
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+.env
+.env.*
+.vscode/
