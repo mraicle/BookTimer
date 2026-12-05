@@ -1,2 +1,41 @@
 # BookTimer
 A C++ web-based book ordering and academic scheduling system for EARIST students.
+
+## Phase 0 environment check
+
+The `setup-test` directory contains a small C++17 server for verifying Crow, standalone Asio, and SQLite. Run these commands in PowerShell from the repository root. They assume MSYS2 UCRT64 is installed at `C:\msys64\ucrt64` and Git is on your PATH. CMake downloads Crow v1.3.5 from GitHub during the first configuration.
+
+### Configure and build
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+cmake -S setup-test -B setup-test/build -G Ninja `
+  -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe `
+  -DCMAKE_MAKE_PROGRAM=C:/msys64/ucrt64/bin/ninja.exe `
+  -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64 `
+  -DASIO_INCLUDE_DIR=C:/msys64/ucrt64/include `
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build setup-test/build
+```
+
+The PATH change applies only to the current PowerShell session. The repository's `.gitignore` covers the `setup-test/build/` directory and common SQLite database and sidecar files.
+
+### Start, test, and stop
+
+Start the server in the same PowerShell terminal. It listens only on `127.0.0.1:8080`.
+
+```powershell
+.\setup-test\build\booktimer_setup_test.exe
+```
+
+Open a second terminal and run these checks. The `-i` flag shows the HTTP status and headers alongside each response body.
+
+```powershell
+curl.exe -i http://127.0.0.1:8080/
+curl.exe -i http://127.0.0.1:8080/api/health
+curl.exe -i http://127.0.0.1:8080/api/database
+```
+
+Each route should return `200 OK`. The home page shows **Hello, BookTimer!**. The health endpoint returns `{"status":"ok"}`. The database endpoint opens a fresh in-memory SQLite database, runs `SELECT 1`, and returns JSON with `status` set to `ok`, `database` set to `sqlite`, and `result` set to `1`. The database lives only for the duration of the request.
+
+To stop the server, return to its terminal and press **Ctrl+C**.
