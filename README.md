@@ -69,3 +69,17 @@ To preview routing, sign in using a fictional email from the table and the share
 | `owner@example.test` | Management portal with Staff & Access Management |
 
 The prototype runs entirely in the browser. Use fictional details only.
+
+## Phase 4 student portal preview
+
+Open `frontend/student/index.html` directly in a browser, or choose **Open student portal preview** after a fictional student sign-in.
+
+```powershell
+Start-Process (Resolve-Path .\frontend\student\index.html).Path
+```
+
+The portal starts with an empty catalog, no orders, and no study plans. Open **Preview controls** and choose **Load sample scenario** to try fictional books, all four buying recommendations, and all order statuses. Choose **Reset to empty** to clear the sample activity, or use **Preview catalog error** to try loading and retry. Reloading also resets activity. Appearance is the only preference stored across visits when the browser allows local storage.
+
+To test checkout, add two available books, update a quantity, and select **Review order**. **Preview a price change** makes the first confirmation show an updated quote for another review. Try cancelling a pending or confirmed order and opening the retained order from the **Cancelled** filter.
+
+The adapter uses December 5, 2026 as its fixed Manila preview date. It warns when any scheduled active order for a plan's title has a pickup date after the latest buy date. A cart rejects quantities above currently available copies, while a submitted sample order reserves no stock. Rejected orders appear in **All orders**. Email and student ID are read-only in the sample profile. These are review assumptions for later API integration.

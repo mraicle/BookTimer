@@ -24,7 +24,7 @@
             }
             const destination = destinations.get(email.trim().toLowerCase());
             if (destination && password === samplePassword) {
-                return { success: true, message: `Sample sign-in complete. Intended destination: ${destination}.` };
+                return { success: true, message: `Sample sign-in complete. Intended destination: ${destination}.`, studentPreview: destination === "Student portal" };
             }
             return { success: false, message: "These details did not match a sample sign-in. Use Fill sample details to try again." };
         },
