@@ -103,7 +103,7 @@ The preview starts without books, orders, or student records. Choose **Preview c
 
 ## Phase 6A application server
 
-Run these PowerShell commands from the repository root. The configuration below reuses the Crow `v1.3.5` checkout from Phase 0. Omit the `$crow` line and `-DFETCHCONTENT_SOURCE_DIR_CROW` argument if that checkout is absent. CMake then fetches the same tag from the official Crow repository.
+Run these PowerShell commands from the repository root. For the current Phase 6B build, install the pinned libsodium package documented below before configuring. The configuration reuses the Crow `v1.3.5` checkout from Phase 0. Omit the `$crow` line and `-DFETCHCONTENT_SOURCE_DIR_CROW` argument if that checkout is absent. CMake then fetches the same tag from the official Crow repository.
 
 ```powershell
 $env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
@@ -132,10 +132,79 @@ Use `curl.exe -i http://127.0.0.1:8080/api/ready` in a second terminal to see th
 
 The default database is `data/booktimer.sqlite3`. Startup creates the parent directory and applies ordered SQL migrations inside an immediate transaction. SQLite records the schema version so a restart skips committed migrations. Each connection enables foreign keys and waits up to three seconds on SQLite locks. WAL mode lets readers see the last committed state while another connection is writing. Prepared statements bind values separately from SQL, and C++ objects close their SQLite handles and roll back uncommitted transactions when they go out of scope.
 
-The C++ database checks and optional Python standard-library HTTP integration test use isolated databases under the CMake build directory. To maintain the existing browser regressions reproducibly, move their source into `tests/frontend/` in a dedicated follow-up, extract the shared Edge DevTools harness, and keep screenshots and browser profiles under ignored `frontend/build/`. Document the Python and Edge requirements alongside those tests.
+The C++ database checks and optional Python standard-library HTTP integration test use isolated databases under the CMake build directory. The browser regression sources are in `tests/frontend/`. Their screenshots and temporary Edge profiles go under ignored `frontend/build/`.
 
 ### Decisions for the next backend slices
 
-- Phase 6B should approve a pinned MSYS2 UCRT64 hashing dependency, hash parameters, and a secure local command to provision the initial Owner. [libsodium](https://doc.libsodium.org/password_hashing/default_phf) is the preferred option for Argon2id password hashes and [secure random bytes](https://doc.libsodium.org/generating_random_data) for sessions. The [standalone Argon2 reference package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-argon2) is an alternative for hashing and needs a separate session-token entropy source. Define session lifetime, cookie and CSRF behavior, rate limits, account normalization, and revocation before implementing auth.
 - The create-order API expects an idempotency key. The planning schema calls it optional. Decide the key's persistence, replay rules, and changed-quote response before the order service migration.
 - The pickup API says “active statuses.” The project rules allow scheduling edits during Confirmed, Preparing, and Ready for pickup. Confirm date cutoffs and missed-collection behavior separately. The reporting, cover storage, staff invitation, and scheduler decisions above remain open for their own slices.
+
+## Phase 6B authentication and accounts
+
+The verified dependency is the MSYS2 UCRT64 package `mingw-w64-ucrt-x86_64-libsodium` version `1.0.22-3`. CMake checks for upstream libsodium `1.0.22` through the UCRT64 `pkg-config` on the PATH. With approval for the package installation, run the following in PowerShell. The command targets the single package from the existing MSYS2 package index. If the index advances, obtain the pinned build from the official MSYS2 archive and install the signed package with `pacman -U`. [MSYS2 libsodium package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-libsodium)
+
+```powershell
+& C:/msys64/usr/bin/pacman.exe -S --needed --noconfirm mingw-w64-ucrt-x86_64-libsodium
+& C:/msys64/usr/bin/pacman.exe -Q mingw-w64-ucrt-x86_64-libsodium
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+pkg-config --modversion libsodium
+cmake -S . -B build
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+```
+
+For a fresh build directory, use the full Phase 6A configure command above. The automatic migration adds appearance, session, and security audit storage while preserving prior records.
+
+### Provision the first Owner
+
+Verify which database you intend to provision. Use `data/booktimer.sqlite3` from the repository root, or set `BOOKTIMER_DB_PATH` for that terminal. To rehearse, use a new isolated path under `build/`.
+
+```powershell
+.uild\booktimer.exe provision-owner
+.uild\booktimer.exe
+```
+
+Enter the Owner email and display name at the prompts. Enter and confirm the password in the two hidden prompts. The command requires a local interactive console and rejects a second initial Owner. The account and provisioning audit entry commit together. Use the same database path when starting the application.
+
+### Verify an account over loopback
+
+These PowerShell commands sign in to an existing account. For a rehearsal, use an Owner provisioned in an isolated database or a fictional Student registered through the [account API contract](docs/API_SPEC.md#phase-6b-account-api). The approved browser previews continue to use their own local sample flows.
+
+```powershell
+$base = 'http://127.0.0.1:8080'
+$email = Read-Host 'Account email'
+$secret = Read-Host 'Password' -AsSecureString
+$credentials = [System.Net.NetworkCredential]::new('', $secret)
+$loginBody = @{ email = $email; password = $credentials.Password } | ConvertTo-Json -Compress
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -Headers @{ Origin = $base } `
+  -ContentType 'application/json' -Body $loginBody -SessionVariable booktimerSession
+Remove-Variable loginBody, credentials, secret
+$login.data.account
+$me = Invoke-RestMethod -Uri "$base/api/auth/me" -WebSession $booktimerSession
+$me.data.account
+Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -WebSession $booktimerSession `
+  -Headers @{ Origin = $base; 'X-CSRF-Token' = $login.data.csrfToken }
+Remove-Variable login, me, booktimerSession
+```
+
+The sample keeps the password and session details in temporary process memory. Inspect `data.account` to review account fields without printing the CSRF value.
+
+### Security and lifecycle
+
+- Argon2id encodes a randomly salted hash with 64 MiB, two iterations and one lane. The final Windows test averaged 159 ms to hash and 152 ms to verify across three samples each. `ctest --test-dir build -V -R authentication_security` repeats the benchmark. Successful login can refresh an older hash to the current parameters. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- Only the digest of each 256-bit session bearer token is stored. The cookie is host-only, HttpOnly, and SameSite Strict. The Phase 6B executable accepts loopback HTTP only, with exact origin checks for writes and session-derived CSRF values for authenticated writes. A future HTTPS configuration must set `Secure` on its cookie and receive deployment review before public use.
+- Sessions remain usable after restart until 24 hours from sign-in or 30 minutes since the last accepted protected request, whichever comes first. Logout revokes the current session. Password changes and account disablement or role changes revoke all relevant sessions. Expired and revoked rows are excluded from access and retained in this phase. Review a bounded purge/retention policy before live operation.
+- `BOOKTIMER_LOGIN_ATTEMPTS` sets the process-wide login attempts per 60 seconds, default 20. Registration and password changes each have their own 10-per-minute limit. One HTTP password operation can run at a time. Restart resets these in-memory counters. Benchmark and select shared limits before running multiple instances.
+- The JSON size limit is checked after Crow receives the request. Set an ingress body limit as part of any future public deployment design.
+- Email verification, proof of school affiliation, verified recovery, and staff invitation delivery remain deployment or Phase 6F work. Provider and Owner feature access is enforced by the C++ route gates. Catalog, orders, and other application workflows continue in later phases.
+
+### Browser regression sources
+
+Run these from the repository root with Python and an installed Microsoft Edge. Set `BOOKTIMER_EDGE_BINARY` to the Edge executable if auto-discovery does not suit the machine.
+
+```powershell
+python tests/frontend/check_showcase.py
+python tests/frontend/check_auth.py
+python tests/frontend/check_student.py
+python tests/frontend/check_management.py
+```

@@ -1,10 +1,17 @@
 #include "config.hpp"
+#include "auth/provision.hpp"
+#include "auth/security.hpp"
 #include "database/database.hpp"
 #include "http/routes.hpp"
 
 #include <iostream>
 
-int main() {
+int main(int argc, char** argv) {
+    const bool provision = argc == 2 && std::string_view(argv[1]) == "provision-owner";
+    if (argc != 1 && !provision) {
+        std::cerr << "Usage: booktimer [provision-owner]\n";
+        return 1;
+    }
     booktimer::Config config{};
     try {
         config = booktimer::configuration_from_environment();
@@ -13,6 +20,13 @@ int main() {
         return 1;
     } catch (const std::exception&) {
         std::cerr << "BookTimer configuration could not be read. Check the database path.\n";
+        return 1;
+    }
+
+    try {
+        booktimer::auth::initialize_security();
+    } catch (const std::exception&) {
+        std::cerr << "BookTimer could not initialize authentication security.\n";
         return 1;
     }
 
@@ -26,6 +40,8 @@ int main() {
                      "and schema compatibility.\n";
         return 1;
     }
+
+    if (provision) return booktimer::provision_initial_owner(config);
 
     try {
         booktimer::run_http_server(config);

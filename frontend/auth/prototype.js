@@ -13,7 +13,7 @@
             register: {
                 "full-name": "Jamie Sample", "student-id": "DEMO-1042", email: "new-student@example.test",
                 course: "Information Technology", "year-level": "2", section: "A",
-                password: samplePassword, "confirm-password": samplePassword,
+                password: "Fictional registration passphrase", "confirm-password": "Fictional registration passphrase",
             },
         },
         async submit(mode, { email, password }) {

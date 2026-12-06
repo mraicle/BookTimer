@@ -8,7 +8,7 @@ namespace {
 
 constexpr int application_id = 0x424B544D; // BKTM
 // Append migrations in version order. The first entry is version 1.
-constexpr std::array migrations_in_order{migrations::initial_schema};
+constexpr std::array migrations_in_order{migrations::initial_schema, migrations::auth_schema};
 constexpr auto schema_version = static_cast<std::int64_t>(migrations_in_order.size());
 
 std::int64_t scalar(const Database& database, const char* sql) {
@@ -54,7 +54,7 @@ bool database_ready(const std::filesystem::path& path) {
            scalar(database, "PRAGMA user_version;") == schema_version &&
            scalar(database, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
                             "('users', 'books', 'study_plans', 'orders', 'order_items', 'order_history', "
-                            "'pickups', 'inventory_history', 'notifications');") == 9;
+                            "'pickups', 'inventory_history', 'notifications', 'sessions', 'security_audit');") == 11;
 }
 
 }

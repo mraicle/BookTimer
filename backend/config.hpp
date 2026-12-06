@@ -7,7 +7,8 @@ namespace booktimer {
 
 struct Config {
     std::filesystem::path database_path;
-    std::uint16_t port;
+    std::uint16_t port = 8080;
+    unsigned login_attempts = 20;
 };
 
 Config configuration_from_environment();

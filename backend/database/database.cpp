@@ -47,7 +47,8 @@ std::string Statement::text(int column) const {
 }
 
 Database::Database(const std::filesystem::path& path, Mode mode) {
-    const int flags = mode == Mode::create ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : SQLITE_OPEN_READONLY;
+    int flags = mode == Mode::read_only ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE;
+    if (mode == Mode::create) flags |= SQLITE_OPEN_CREATE;
     sqlite3* handle = nullptr;
     const int result = sqlite3_open_v2(path.u8string().c_str(), &handle, flags | SQLITE_OPEN_EXRESCODE, nullptr);
     connection_.reset(handle);

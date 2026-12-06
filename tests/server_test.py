@@ -17,13 +17,13 @@ from time import monotonic, sleep
 EXECUTABLE = Path(sys.argv[1]).resolve()
 TABLES = {
     "users", "books", "study_plans", "orders", "order_items", "order_history",
-    "pickups", "inventory_history", "notifications",
+    "pickups", "inventory_history", "notifications", "sessions", "security_audit",
 }
 
 
-def request(port, path, method="GET", body=None):
+def request(port, path, method="GET", body=None, headers=None):
     with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as connection:
-        connection.request(method, path, body=body)
+        connection.request(method, path, body=body, headers=headers or {})
         response = connection.getresponse()
         return response.status, dict(response.getheaders()), response.read()
 
@@ -47,19 +47,24 @@ def start_until_ready(process, port):
 
 
 @contextmanager
-def server(database, port, workdir):
+def server(database, port, workdir, login_attempts=20, logs=None):
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    with subprocess.Popen([EXECUTABLE], cwd=workdir, env=environment(database, port),
+    env = {**environment(database, port), "BOOKTIMER_LOGIN_ATTEMPTS": str(login_attempts)}
+    with subprocess.Popen([EXECUTABLE], cwd=workdir, env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=flags) as process:
         try:
             start_until_ready(process, port)
-            yield
+            yield process
         finally:
             if process.poll() is None:
                 try:
                     process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT)
                     output, _ = process.communicate(timeout=6)
                     assert process.returncode == 0, output
+                    if logs is not None:
+                        logs.append(output)
+                    if sys.exc_info()[0] is not None and output:
+                        print(output, file=sys.stderr, end="")
                 finally:
                     if process.poll() is None:
                         process.kill()
@@ -79,7 +84,7 @@ def assert_empty(path):
         tables = {row[0] for row in database.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
         assert tables == TABLES, tables
         assert all(database.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,) for table in TABLES)
-        assert database.execute("PRAGMA user_version").fetchone() == (1,)
+        assert database.execute("PRAGMA user_version").fetchone() == (2,)
         assert database.execute("PRAGMA journal_mode").fetchone() == ("wal",)
 
 
@@ -131,7 +136,7 @@ def main():
         with server(path, port, workdir):
             with closing(sqlite3.connect(path)) as database:
                 assert database.execute("SELECT title, price_centavos FROM books").fetchall() == [("Restart fixture", 4321)]
-                assert database.execute("PRAGMA user_version").fetchone() == (1,)
+                assert database.execute("PRAGMA user_version").fetchone() == (2,)
                 database.execute("DROP TABLE pickups")
             assert json_status(port, "/api/ready", 503)["error"]["code"] == "DATABASE_UNAVAILABLE"
             assert json_status(port, "/api/health", 200)["data"]["status"] == "ok"

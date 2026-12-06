@@ -35,7 +35,7 @@ private:
 
 class Database {
 public:
-    enum class Mode { create, read_only };
+    enum class Mode { create, read_only, read_write };
 
     explicit Database(const std::filesystem::path& path, Mode mode = Mode::create);
     Statement prepare(const char* sql) const;

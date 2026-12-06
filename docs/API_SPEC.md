@@ -7,7 +7,7 @@ Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "paginat
 
 ## Routes
 
-Phase 6A serves a local development landing page at `/` and the diagnostics below. Auth and portal routes describe later integration. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
+Phase 6B serves a local development landing page at `/`, the diagnostics, the account API, and protected access checks. The browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
 
 Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
@@ -22,7 +22,8 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | GET /api/auth/me | Signed in | safe profile and role |
 | POST /api/auth/logout | Signed in | revoke session and clear cookie |
 | PATCH /api/profile | Signed in | allowed self fields; no role mutation; sensitive identifier/email changes separate verified flow or deferred |
-| POST /api/auth/change-password | Signed in | currentPassword, newPassword; revoke other sessions; rate limit |
+| POST /api/auth/change-password | Signed in | currentPassword, newPassword; revoke all sessions including the caller; require fresh sign-in; rate limit |
+| GET, PATCH /api/profile/appearance | Signed in | Get or set `appearance` to `light`, `dark`, or `system`. |
 | GET /api/books | Signed in | student active listings; provider include archived via filter; q, availability, course, page |
 | GET /api/books/{id} | Signed in | book info; archived visible provider or related student plan/history only |
 | POST /api/provider/books | Management | title, author, priceCentavos, stockOnHand, optional metadata/restockDate |
@@ -54,6 +55,17 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 Planned Owner-only Staff & Access Management includes authorizing staff emails, issuing activation invitations, listing personnel, revoking access, disabling staff accounts, and auditing changes. Define the exact endpoints and invitation delivery in the backend phase. The server must verify individual permissions, reject removal of the last active Owner, and require secure activation and password authentication even for authorized emails.
 
 Optional later: actual cover upload, restock subscriptions, announcements, account recovery. Document contracts before implementation; no nonfunctional controls in real mode. `/api/database` remains isolated Phase 0 smoke test only, not public production API.
+
+## Phase 6B account API
+
+- Use `http://127.0.0.1:8080` or the configured loopback port. Every account API and access-check request requires the configured `Host`. Every write requires the exact matching `Origin`. JSON writes also require `Content-Type: application/json`. Cross-origin API access is unsupported.
+- Valid registration returns `201 {"data":{"account":{...}}}`. It creates an active Student account and does not start a session. Duplicate email or student ID returns generic `409 ACCOUNT_CONFLICT`. Registration rejects role, identity-verification, and permission fields. Email and school affiliation remain unverified.
+- Login returns `200 {"data":{"account":{...},"destination":"/student/","csrfToken":"..."}}` and sets the HttpOnly session cookie. Provider and Owner destinations are `/provider/`. Unknown, disabled, and incorrect credentials share `401 INVALID_CREDENTIALS`. `GET /api/auth/me` returns the same data shape for a valid session without rotating its cookie. `csrfToken` is request protection and must be kept in page memory. The session bearer token is delivered only by cookie.
+- The account fields are `id`, `role`, `fullName`, `email`, and `appearance`. Student responses also include `studentId`, `course`, `yearLevel`, and `section`. `PATCH /api/profile` returns `data.account`. Students can change name, course, year, and section. Providers and Owners can change their display name. Email, student ID, role, and account status are read-only.
+- Cookie-authenticated writes require the session's `X-CSRF-Token` header. `GET` and `PATCH /api/profile/appearance` return `data.appearance`. Logout accepts an empty body. Logout and password change return `204` and clear the cookie. Password change requires the current password and revokes every session for that account.
+- `GET /student/`, `/provider/`, and `/provider/staff/` return `data.access` for Student, management, and Owner access respectively. They verify the role and active account on the server. The staff access check performs no staff operation. Unauthenticated requests return `401`; disallowed roles or failed origin/CSRF checks return `403`.
+- For JSON endpoints, malformed input returns `400`, oversized bodies `413`, unsupported content types `415`, invalid fields `422`, and throttling `429` with `Retry-After`. Text limits are 120 characters for name and course, 64 for student ID and section, and 32 for year level. Trim outer ASCII spaces from profile strings. Use email addresses with ASCII local parts and DNS-style domain labels, trim surrounding ASCII spaces, and lowercase ASCII letters. Quoted local parts and internationalized email local parts are deferred. Preserve student ID case and reject `@`, with no institution-specific format or domain requirement.
+- Password policy uses 15–256 Unicode scalar values and at most 1,024 UTF-8 bytes. Spaces are allowed, control characters are rejected, and passwords are neither normalized nor truncated.
 
 ## Example payloads (illustration only)
 `POST /api/orders/quote`: `{ "items": [{ "bookId": 12, "quantity": 2 }] }`

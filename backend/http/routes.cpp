@@ -2,6 +2,8 @@
 #include "assets.hpp"
 #include "config.hpp"
 #include "database/database.hpp"
+#include "http/auth_routes.hpp"
+#include "http/responses.hpp"
 
 #include <crow.h>
 
@@ -11,21 +13,9 @@
 namespace booktimer {
 namespace {
 
-crow::response safe_response(crow::response response) {
-    response.set_header("Cache-Control", "no-store");
-    response.set_header("X-Content-Type-Options", "nosniff");
-    return response;
-}
-
-crow::response json_response(int status, crow::json::wvalue body) {
-    return safe_response(crow::response(status, std::move(body)));
-}
-
-crow::response error(int status, const char* code, const char* message) {
-    return json_response(status, crow::json::wvalue{{"error", crow::json::wvalue{
-        {"code", code}, {"message", message}, {"fields", crow::json::wvalue::object{}}
-    }}});
-}
+using http::error;
+using http::json_response;
+using http::safe_response;
 
 crow::response success(const char* status) {
     return json_response(200, crow::json::wvalue{{"data", crow::json::wvalue{{"status", status}}}});
@@ -67,10 +57,12 @@ void run_http_server(const Config& config) {
         return error(503, "DATABASE_UNAVAILABLE", "The database is not ready.");
     });
 
-    CROW_CATCHALL_ROUTE(app)([](crow::response& response) {
+    add_auth_routes(app, config);
+
+    CROW_CATCHALL_ROUTE(app)([](const crow::request& request, crow::response& response) {
         if (response.code == 405) {
             response = error(405, "METHOD_NOT_ALLOWED", "This method is not supported for the resource.");
-            response.set_header("Allow", "GET, HEAD, OPTIONS");
+            response.set_header("Allow", allowed_methods(request.url));
         } else {
             response = error(404, "NOT_FOUND", "The resource was not found.");
         }
@@ -80,7 +72,7 @@ void run_http_server(const Config& config) {
     });
 
     std::cout << "Starting BookTimer at http://127.0.0.1:" << config.port << '\n' << std::flush;
-    app.bindaddr("127.0.0.1").port(config.port).concurrency(2).run();
+    app.bindaddr("127.0.0.1").port(config.port).concurrency(3).run();
     if (!app.is_bound()) throw std::runtime_error("BookTimer could not bind to the configured loopback port");
 }
 

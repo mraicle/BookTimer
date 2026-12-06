@@ -32,11 +32,15 @@
 
     function fieldError(input) {
         const name = input.labels[0].textContent.trim().toLowerCase();
-        if (!input.value.trim()) return `Enter your ${name}.`;
+        const value = input === password || input === confirmation ? input.value : input.value.trim();
+        if (!value) return `Enter your ${name}.`;
         if (input.validity.typeMismatch) return "Enter an email address in the format name@example.com.";
         if (input.id === "student-id" && input.value.includes("@")) return "Enter a student ID without an @ sign.";
-        if (input === password && password.minLength > 0 && password.value.length < password.minLength) {
-            return `Use at least ${password.minLength} characters.`;
+        if (input === password && password.minLength > 0) {
+            const length = Array.from(input.value).length;
+            if (length < password.minLength || length > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(input.value)) {
+                return "Use 15 to 256 characters without control characters.";
+            }
         }
         if (input === confirmation && input.value !== password.value) return "Enter the same password in both fields.";
         return "";
