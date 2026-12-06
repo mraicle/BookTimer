@@ -36,6 +36,7 @@ struct Book {
 
     std::int64_t available() const { return stock_on_hand - reserved_stock; }
     bool archived() const { return archived_at.has_value(); }
+    const char* stock_status() const;
 };
 
 enum class Visibility { active, archived, all };
@@ -61,7 +62,6 @@ struct BookPage {
 
 struct StockConflict {};
 
-bool valid_calendar_date(std::string_view value);
 BookPage list_books(const Database& db, const BookFilter& filter);
 std::optional<Book> find_book(const Database& db, std::int64_t id);
 bool has_student_reference(const Database& db, std::int64_t student_id, std::int64_t book_id);

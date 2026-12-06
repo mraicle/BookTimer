@@ -3,9 +3,9 @@
 #include "catalog/books.hpp"
 #include "config.hpp"
 #include "http/request_support.hpp"
+#include "scheduler/schedule.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <limits>
 #include <set>
 
@@ -18,6 +18,8 @@ using crow::json::rvalue;
 using crow::json::type;
 using crow::json::wvalue;
 using http::invalid;
+using http::integer_field;
+using http::positive_number;
 using http::RequestError;
 using http::RequestOrigin;
 using http::SessionRequest;
@@ -48,26 +50,13 @@ std::string text_field(const rvalue& body, const char* field, std::size_t limit,
     return validate_text(std::string(value.s()), field, limit, required, multiline);
 }
 
-std::int64_t integer_field(const rvalue& body, const char* field, std::int64_t maximum) {
-    using crow::json::num_type;
-    if (!body.has(field)) invalid(field, "This field is required.");
-    const auto& value = body[field];
-    if (value.t() != type::Number || (value.nt() != num_type::Signed_integer && value.nt() != num_type::Unsigned_integer)) {
-        invalid(field, "Enter a whole number.");
-    }
-    // Crow's integer extraction saturates on overflow. Both configured maxima are below INT64_MAX.
-    const auto number = value.i();
-    if (number < 0 || number > maximum) invalid(field, "The whole number is outside the allowed range.");
-    return number;
-}
-
 std::string restock_field(const rvalue& body) {
     if (!body.has("restockDate")) invalid("restockDate", "Supply a calendar date or null.");
     const auto& value = body["restockDate"];
     if (value.t() == type::Null) return {};
     if (value.t() != type::String) invalid("restockDate", "Use a valid YYYY-MM-DD calendar date or null.");
     const auto date = std::string(value.s());
-    if (!valid_calendar_date(date)) invalid("restockDate", "Use a valid YYYY-MM-DD calendar date or null.");
+    if (!scheduler::parse_date(date)) invalid("restockDate", "Use a valid YYYY-MM-DD calendar date or null.");
     return date;
 }
 
@@ -85,16 +74,6 @@ BookDetails book_fields_from(const rvalue& body, BookDetails details = {}) {
     return details;
 }
 
-std::int64_t positive_number(std::string_view text, const char* field, std::int64_t maximum) {
-    std::int64_t number = 0;
-    const auto end = text.data() + text.size();
-    const auto parsed = std::from_chars(text.data(), end, number);
-    if (parsed.ec != std::errc{} || parsed.ptr != end || number < 1 || number > maximum) {
-        invalid(field, "Enter a positive whole number within the allowed range.");
-    }
-    return number;
-}
-
 template <typename Choice>
 Choice query_choice(const crow::request& req, const char* field,
                    std::initializer_list<std::pair<std::string_view, Choice>> choices, Choice default_value) {
@@ -106,21 +85,10 @@ Choice query_choice(const crow::request& req, const char* field,
     invalid(field, "Choose a supported value.");
 }
 
-void validate_query_encoding(std::string_view query) {
-    if (query.find('#') != std::string_view::npos) invalid("", "Use a URL-encoded query.");
-    for (auto index = query.find('%'); index != std::string_view::npos; index = query.find('%', index + 3)) {
-        if (query.size() - index < 3) invalid("", "Use a URL-encoded query.");
-        const auto end = query.data() + index + 3;
-        unsigned byte = 0;
-        const auto decoded = std::from_chars(query.data() + index + 1, end, byte, 16);
-        if (decoded.ec != std::errc{} || decoded.ptr != end || byte == 0) invalid("", "Use a URL-encoded query.");
-    }
-}
-
 BookFilter list_filter(const crow::request& req, bool management) {
     const auto question = req.raw_url.find('?');
     if (question == std::string::npos || question + 1 == req.raw_url.size()) return {};
-    validate_query_encoding(std::string_view(req.raw_url).substr(question + 1));
+    http::validate_query_encoding(std::string_view(req.raw_url).substr(question + 1));
     static const std::set<std::string_view> allowed = {"q", "course", "subject", "yearLevel", "availability",
                                                         "archived", "sort", "page", "pageSize"};
     std::set<std::string> seen;
@@ -155,12 +123,6 @@ BookFilter list_filter(const crow::request& req, bool management) {
     return filter;
 }
 
-const char* stock_status(const Book& book) {
-    if (book.archived()) return "archived";
-    if (book.available() == 0) return "out-of-stock";
-    return book.available() <= low_stock_threshold ? "low-stock" : "in-stock";
-}
-
 wvalue nullable(const std::string& value) {
     if (value.empty()) return nullptr;
     return value;
@@ -174,7 +136,7 @@ wvalue book_json(const Book& book, bool management) {
                   {"subject", nullable(details.subject)}, {"course", nullable(details.course)},
                   {"yearLevel", nullable(details.year_level)}, {"description", nullable(details.description)},
                   {"coverUrl", nullptr}, {"restockDate", nullable(book.restock_date)}, {"available", book.available()},
-                  {"stockStatus", stock_status(book)}, {"archived", book.archived()},
+                  {"stockStatus", book.stock_status()}, {"archived", book.archived()},
                   {"createdAt", book.created_at}, {"updatedAt", book.updated_at}};
     if (management) {
         result["stockOnHand"] = book.stock_on_hand;

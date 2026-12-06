@@ -271,3 +271,59 @@ Remove-Variable login, writeHeaders, catalogSession
 Expect `ready`, a total of `0`, creation at `35001` centavos with seven available and zero reserved, then three available with `low-stock` on both the adjustment and detail response. Press **Ctrl+C** in the server window to stop. Close that PowerShell window to clear its database and port overrides. The review database remains under `build/` if you want to reuse it for a restart check.
 
 See the [catalog API contract](docs/API_SPEC.md#phase-6c-catalog-api) for date, filter, and archive commands. Cover upload remains deferred and the UI can use its approved placeholder. Before enabling uploads, approve a decoder and size limits. Options are a pinned, portable libpng build for PNG-only decode and re-encoding, or the native Windows PNG codec with a Windows-specific implementation and UCRT64 compatibility checks. [libpng manual](https://github.com/pnggroup/libpng/blob/libpng18/manuals/libpng-manual.txt) · [Windows PNG codec](https://learn.microsoft.com/en-us/windows/win32/wic/png-format-overview)
+
+## Phase 6D study plans and scheduler
+
+The existing MSYS2 compiler builds the scheduler using C++20 calendar types. Build with the commands in [Phase 6C](#phase-6c-catalog-and-inventory). The following command runs both Phase 6D suites.
+
+```powershell
+ctest --test-dir build --output-on-failure -R '^(scheduling_engine|study_plan_api)$'
+```
+
+[`scheduler::calculate`](backend/scheduler/schedule.cpp) takes the original deadline, confirmed extension days, required study days, an explicit reference date, available copies, an optional restock date and archive status. `Date` represents a calendar day with `std::chrono::sys_days`. The function adds the confirmed extension to the deadline, subtracts the study interval, and compares the latest buy date with the reference date. It returns the dates, signed slack, an action, a reason code, and warning flags. The HTTP server converts the current UTC clock to a Manila calendar date using the current UTC+08:00 offset, independent of the Windows timezone. The core accepts `0001-01-01` through `9999-12-31` for calendar values and results. The study-plan form and API use a narrower deadline range of 1900 through 2099. [IANA Asia/Manila timezone rules](https://data.iana.org/time-zones/tzdb/asia)
+
+For example, March 15, 2027 plus two confirmed days gives March 17. Subtract five study days to get March 12 as the latest buy date. With a reference date of March 8, the result is four days of slack. If three copies are available, the action is `BUY_BY`. If zero copies are available and restock is estimated on March 12, the result is `WAIT_FOR_RESTOCK` with `RESTOCK_ESTIMATE`. [`tests/scheduler_test.cpp`](tests/scheduler_test.cpp) checks these boundaries and the remaining recommendation branches.
+
+The C++ pickup evaluator distinguishes pending orders, reservations and completed orders. It flags the earliest current scheduled reservation as late only when its Manila date is after the latest buy date. A missing or past schedule leaves its reservation's pickup timing unknown. Phase 6E supplies the live order and pickup data.
+
+### Rehearse a study plan on loopback
+
+Follow [the isolated catalog walkthrough](#rehearse-with-an-isolated-catalog) through adding the review book, adjusting it to three copies and signing out. Keep the review server running. Use the same second PowerShell window, where `$base` points to port 8081 and `$id` is the review book ID. Run the following and enter a fictional Student test password at the hidden prompt. Use a password of at least 15 characters.
+
+```powershell
+$reviewCode = [guid]::NewGuid().ToString('n')
+$email = "plan-$reviewCode@example.test"
+$secret = Read-Host 'Fictional Student password' -AsSecureString
+$credentials = [System.Net.NetworkCredential]::new('', $secret)
+$registration = @{ email = $email; password = $credentials.Password; studentId = "PLAN-$reviewCode";
+  fullName = 'Fictional Student'; course = 'Example Program'; yearLevel = 'Year 1'; section = 'A' }
+$null = Invoke-RestMethod -Method Post -Uri "$base/api/auth/register" -Headers @{ Origin = $base } `
+  -ContentType 'application/json' -Body ($registration | ConvertTo-Json -Compress)
+$loginBody = @{ email = $email; password = $credentials.Password } | ConvertTo-Json -Compress
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -Headers @{ Origin = $base } `
+  -ContentType 'application/json' -Body $loginBody -SessionVariable planSession
+Remove-Variable registration, loginBody, credentials, secret
+$writeHeaders = @{ Origin = $base; 'X-CSRF-Token' = $login.data.csrfToken }
+$plans = "$base/api/study-plans"
+(Invoke-RestMethod $plans -WebSession $planSession).pagination.total
+$deadline = [datetime]::UtcNow.AddHours(8).Date.AddDays(14).ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
+$inputs = @{ bookId = [long]$id; deadlineDate = $deadline; studyDays = 5; confirmedExtensionDays = 2 }
+$createdPlan = Invoke-RestMethod -Method Post -Uri $plans -WebSession $planSession -Headers $writeHeaders `
+  -ContentType 'application/json' -Body ($inputs | ConvertTo-Json -Compress)
+$planUrl = "$plans/$($createdPlan.data.id)"
+(Invoke-RestMethod "$planUrl/recommendation" -WebSession $planSession).data |
+  Select-Object originalDeadline, effectiveDeadline, referenceDate, latestBuy, slackDays, availableStock, action, warnings
+```
+
+Expect zero plans before creation, then `BUY_BY` with three available copies. If both requests use the same Manila date, expect 11 days of slack. The effective deadline is two days after the original deadline, and the latest buy date is five days before the effective deadline.
+
+To check persistence, press **Ctrl+C** in the server window and run `./build/booktimer.exe` again in that same window so it uses the same review database and port. From the Student PowerShell window, read `$planUrl` again with `-WebSession $planSession`. Remove the plan with the authenticated DELETE request below, sign out, and stop the server with **Ctrl+C**.
+
+```powershell
+Invoke-RestMethod -Method Delete -Uri $planUrl -WebSession $planSession -Headers $writeHeaders
+(Invoke-RestMethod $plans -WebSession $planSession).pagination.total
+Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -WebSession $planSession -Headers $writeHeaders
+Remove-Variable login, writeHeaders, planSession
+```
+
+Expect zero plans after removal. The review book remains in the review catalog. See the [study-plan API contract](docs/API_SPEC.md#phase-6d-study-plan-api) for response fields and authorization rules.

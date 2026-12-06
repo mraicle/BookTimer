@@ -7,7 +7,7 @@ Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "paginat
 
 ## Routes
 
-The local server serves a development landing page at `/`, diagnostics, the Phase 6B account API and protected access checks, and the Phase 6C catalog API. Browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
+The local server serves a development landing page at `/`, diagnostics, the Phase 6B account API and protected access checks, the Phase 6C catalog API, and the Phase 6D study-plan API. Browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
 
 Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
@@ -34,8 +34,10 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | POST /api/provider/books/{id}/restore | Management | restore listing |
 | GET /api/study-plans | Student | own plans + computed C++ recommendations |
 | POST /api/study-plans | Student | bookId, deadlineDate, studyDays, confirmedExtensionDays, extensionNote |
-| PATCH /api/study-plans/{id} | Resource owner | same editable fields (bookId immutable) |
-| DELETE /api/study-plans/{id} | Resource owner | remove personal plan only, never order |
+| GET /api/study-plans/{id} | Student who owns the plan | plan inputs, linked book summary, and current recommendation |
+| GET /api/study-plans/{id}/recommendation | Student who owns the plan | current C++ recommendation |
+| PATCH /api/study-plans/{id} | Student who owns the plan | partial update of academic inputs |
+| DELETE /api/study-plans/{id} | Student who owns the plan | remove the personal plan only |
 | POST /api/orders/quote | Student | items [{bookId,quantity}]; returns current totals and availability, not reservation |
 | POST /api/orders | Student | items with expectedUnitPriceCentavos, idempotencyKey; server recomputes; price mismatch 409 with current quote, require confirmation; pending order |
 | GET /api/orders | Student | own orders, status/date filters and pagination |
@@ -93,6 +95,19 @@ Search and exact text filters compare ASCII letters case-insensitively using SQL
 
 The cover API is deferred. `coverUrl` is `null` and the approved frontend placeholder is the fallback. The catalog accepts metadata only, including for records that already have a stored `cover_path`.
 
+## Phase 6D study-plan API
+
+All routes require an active Student session and the configured loopback `Host`. Writes also require the matching `Origin` and the session's `X-CSRF-Token`. The JSON object limit is 8,192 bytes. Send JSON with `Content-Type: application/json`.
+
+- Create requires positive integer `bookId`, `deadlineDate` as a valid `YYYY-MM-DD` date from `1900-01-01` through `2099-12-31`, and integer `studyDays` from 0 through 10,000. Optional `confirmedExtensionDays` is an integer in the same range and defaults to zero. Optional `extensionNote` is one line of up to 240 characters. Use `null` or blank text to clear it.
+- Students can record the total extension days already confirmed outside BookTimer for their own plan. PATCH replaces this total rather than adding to it. Preserve the original deadline and set the extension total to zero if the entered deadline already includes the extension. Institution-side verification and approval are deferred. An extension note is descriptive and has no effect on the calculation.
+- Create returns `201` with a plan in `data` and a `Location` header. A duplicate student/book combination returns `409 PLAN_EXISTS`. A missing or archived book returns `404` when creating a plan. Existing plans survive book archiving and can still be read, edited or removed.
+- List returns `200` with `data` and `pagination`. It supports `page` and `pageSize`, defaults to page 1 with 20 records, and caps page size at 100. Plans are ordered by original deadline then ID. The count and results contain only the signed-in student's records. An empty list returns `data: []`.
+- Detail and PATCH return `200` with a plan in `data`. Plan fields are `id`, `bookId`, `deadlineDate`, `studyDays`, `confirmedExtensionDays`, `extensionNote`, `createdAt`, `updatedAt`, `book`, and `recommendation`. The `book` summary includes `id`, `title`, `author`, `available`, `stockStatus`, `archived`, and `coverUrl`. The plan's book ID and student ownership are immutable. PATCH accepts at least one academic field and preserves omitted fields.
+- The recommendation endpoint returns `200` with the recommendation in `data`. Its fields are `bookId`, `originalDeadline`, `confirmedExtensionDays`, `effectiveDeadline`, `studyDays`, `referenceDate`, `latestBuy`, `slackDays`, `availableStock`, `restockDate`, `action`, `reasonCode`, `reason`, `overdue`, `warnings`, `archived`, and `fulfillment`. The server computes the current Manila date and reads catalog availability, archive status, and the restock estimate on every request. A missing restock is `null`. Current-time injection is available to the C++ test function only.
+- `action` is `BUY_BY`, `BUY_NOW`, `WAIT_FOR_RESTOCK`, or `USE_ALTERNATIVE`. `reasonCode` identifies the rule independently of the display text in `reason`. Negative `slackDays` sets `overdue` and adds `INSUFFICIENT_STUDY_TIME`. `WAIT_FOR_RESTOCK` adds `RESTOCK_ESTIMATE`. `fulfillment: null` means the live order and pickup lookup is deferred to Phase 6E.
+- Delete accepts an empty body and returns `204`. A plan owned by another student returns the same `404 NOT_FOUND` as a missing plan. Invalid fields return `422 VALIDATION_ERROR`. Malformed JSON or a DELETE body returns `400`. Missing sessions return `401`. Disallowed roles, origin, or CSRF return `403`.
+
 ## Example payloads (illustration only)
 `POST /api/orders/quote`: `{ "items": [{ "bookId": 12, "quantity": 2 }] }`
 Response: `{ "data": { "items": [{ "bookId": 12, "title": "Example book", "unitPriceCentavos": 35000, "quantity": 2, "lineTotalCentavos": 70000, "available": 4 }], "totalCentavos": 70000, "paymentMethod": "PAY_ON_PICKUP" } }`
@@ -102,4 +117,4 @@ Response 201: `{ "data": { "id": 42, "orderRef": "BT-000042", "status": "PENDING
 
 `POST /api/provider/orders/42/transition`: `{ "expectedStatus": "PENDING", "targetStatus": "CONFIRMED" }`. If no stock: 409 OUT_OF_STOCK and no partial reservation. Pickup assignment then READY_FOR_PICKUP permitted with schedule. Completion records paid/collected; server handles stock. Terminal states immutable.
 
-Plan recommendation response fields: bookId, originalDeadline, confirmedExtensionDays, effectiveDeadline, studyDays, latestBuy, slackDays, availableStock, restockDate nullable, action (BUY_NOW/BUY_BY/WAIT_FOR_RESTOCK/USE_ALTERNATIVE), reason, overdue boolean, archived boolean. Dates as ISO. Backend computes using Manila calendar date; don't accept client-supplied today in live API. Unit tests may inject date. Student frontend refreshes on focus, after writes, and modest interval only while visible; provider likewise. No need for websocket in MVP.
+Student and management frontends should refresh data on focus, after writes, and periodically while visible.

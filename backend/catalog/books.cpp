@@ -1,6 +1,5 @@
 #include "catalog/books.hpp"
 
-#include <charconv>
 #include <tuple>
 
 namespace booktimer::catalog {
@@ -73,22 +72,10 @@ const char* order_clause(Sort sort) {
 
 }
 
-bool valid_calendar_date(std::string_view value) {
-    if (value.size() != 10 || value[4] != '-' || value[7] != '-') return false;
-    const auto component = [&](int offset, int length) {
-        unsigned number = 0;
-        const auto first = value.data() + offset;
-        const auto last = first + length;
-        const auto result = std::from_chars(first, last, number);
-        return result.ec == std::errc{} && result.ptr == last ? number : 0u;
-    };
-    const auto year = component(0, 4);
-    const auto month = component(5, 2);
-    const auto day = component(8, 2);
-    constexpr unsigned month_lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (year == 0 || month == 0 || month > 12 || day == 0) return false;
-    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    return day <= month_lengths[month - 1] + (month == 2 && leap ? 1 : 0);
+const char* Book::stock_status() const {
+    if (archived()) return "archived";
+    if (available() == 0) return "out-of-stock";
+    return available() <= low_stock_threshold ? "low-stock" : "in-stock";
 }
 
 BookPage list_books(const Database& db, const BookFilter& filter) {

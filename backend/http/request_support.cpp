@@ -3,6 +3,7 @@
 #include "config.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <set>
 
 namespace booktimer::http {
@@ -47,6 +48,45 @@ rvalue json_object(const crow::request& request, std::initializer_list<std::stri
 std::string string_field(const rvalue& body, const char* field) {
     if (!body.has(field)) invalid(field, "This field is required.");
     return std::string(body[field].s());
+}
+
+std::int64_t integer_field(const rvalue& body, const char* field, std::int64_t maximum) {
+    using crow::json::num_type;
+    using crow::json::type;
+    if (!body.has(field)) invalid(field, "This field is required.");
+    const auto& value = body[field];
+    if (value.t() != type::Number || (value.nt() != num_type::Signed_integer && value.nt() != num_type::Unsigned_integer)) {
+        invalid(field, "Enter a whole number.");
+    }
+    // Crow saturates on integer overflow. Read unsigned input before checking the signed bound.
+    if (value.nt() == num_type::Unsigned_integer) {
+        const auto number = value.u();
+        if (number <= static_cast<std::uint64_t>(maximum)) return static_cast<std::int64_t>(number);
+    } else if (value.i() == 0) {
+        return 0; // JSON also permits negative zero.
+    }
+    invalid(field, "The whole number is outside the allowed range.");
+}
+
+std::int64_t positive_number(std::string_view text, const char* field, std::int64_t maximum) {
+    std::int64_t number = 0;
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, number);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || number < 1 || number > maximum) {
+        invalid(field, "Enter a positive whole number within the allowed range.");
+    }
+    return number;
+}
+
+void validate_query_encoding(std::string_view query) {
+    if (query.find('#') != std::string_view::npos) invalid("", "Use a URL-encoded query.");
+    for (auto index = query.find('%'); index != std::string_view::npos; index = query.find('%', index + 3)) {
+        if (query.size() - index < 3) invalid("", "Use a URL-encoded query.");
+        const auto end = query.data() + index + 3;
+        unsigned byte = 0;
+        const auto decoded = std::from_chars(query.data() + index + 1, end, byte, 16);
+        if (decoded.ec != std::errc{} || decoded.ptr != end || byte == 0) invalid("", "Use a URL-encoded query.");
+    }
 }
 
 std::string cookie_token(const crow::request& request) {

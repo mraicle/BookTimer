@@ -39,6 +39,9 @@ std::string protected_token(const RequestOrigin& origin, const crow::request& re
 crow::json::rvalue json_object(const crow::request& request,
                                std::initializer_list<std::string_view> allowed, bool strings_only = true);
 std::string string_field(const crow::json::rvalue& body, const char* field);
+std::int64_t integer_field(const crow::json::rvalue& body, const char* field, std::int64_t maximum);
+std::int64_t positive_number(std::string_view text, const char* field, std::int64_t maximum);
+void validate_query_encoding(std::string_view query);
 crow::response success(crow::json::wvalue data, int status = 200);
 
 template <typename Handler>

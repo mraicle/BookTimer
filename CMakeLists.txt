@@ -51,12 +51,17 @@ target_link_libraries(booktimer_database PUBLIC ${SQLITE_TARGET})
 add_library(booktimer_auth backend/auth/security.cpp backend/auth/accounts.cpp)
 target_link_libraries(booktimer_auth PUBLIC booktimer_database PkgConfig::Sodium)
 
+add_library(booktimer_scheduler backend/scheduler/schedule.cpp)
+target_include_directories(booktimer_scheduler PUBLIC backend)
+target_compile_features(booktimer_scheduler PUBLIC cxx_std_20)
+
 add_executable(booktimer backend/main.cpp backend/config.cpp backend/auth/provision.cpp
     backend/catalog/books.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
-    backend/http/request_support.cpp backend/http/catalog_routes.cpp)
+    backend/http/request_support.cpp backend/http/catalog_routes.cpp backend/http/study_plan_routes.cpp
+    backend/scheduler/study_plans.cpp)
 target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
-target_link_libraries(booktimer PRIVATE booktimer_auth Crow::Crow)
+target_link_libraries(booktimer PRIVATE booktimer_auth booktimer_scheduler Crow::Crow)
 if(WIN32)
     target_link_libraries(booktimer PRIVATE ws2_32 mswsock)
 endif()
@@ -69,6 +74,9 @@ if(BUILD_TESTING)
     add_executable(booktimer_auth_test tests/auth_test.cpp)
     target_link_libraries(booktimer_auth_test PRIVATE booktimer_auth)
     add_test(NAME authentication_security COMMAND booktimer_auth_test)
+    add_executable(booktimer_scheduler_test tests/scheduler_test.cpp)
+    target_link_libraries(booktimer_scheduler_test PRIVATE booktimer_scheduler)
+    add_test(NAME scheduling_engine COMMAND booktimer_scheduler_test)
 
     # Python is optional test tooling and is never used to run the application.
     find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -80,7 +88,9 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/auth_api_test.py" "$<TARGET_FILE:booktimer>")
         add_test(NAME catalog_api COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/catalog_api_test.py" "$<TARGET_FILE:booktimer>")
-        set_tests_properties(authentication_security authentication_api catalog_api PROPERTIES TIMEOUT 90)
+        add_test(NAME study_plan_api COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/study_plan_api_test.py" "$<TARGET_FILE:booktimer>")
+        set_tests_properties(authentication_security authentication_api catalog_api study_plan_api PROPERTIES TIMEOUT 90)
     else()
         message(STATUS "Python interpreter unavailable. Skipping the HTTP integration test.")
     endif()

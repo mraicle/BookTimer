@@ -14,7 +14,7 @@ Phase 0 complete: MSYS2 GCC, CMake, Ninja, Asio, SQLite and Crow v1.3.5 verified
 | 6A | C++ server and persistent database foundation | root CMake app separate from setup-test, allowlisted local static assets, health/readiness, empty SQLite schema and tested migrations and persistence |
 | 6B | Authentication and profile foundation | pinned libsodium, Student registration, secure initial Owner provisioning, sessions and CSRF, server-side role checks, own profile/password/appearance API |
 | 6C | Book catalog and inventory backend | authenticated catalog and inventory reads, audited management writes, preserved reservations and history, empty default catalog, isolated API tests |
-| 6D | Study plans and C++ scheduler | date and stock calculations, including the late-pickup rule, tested after scope approval |
+| 6D | Study plans and C++ scheduler | persistent Student-owned plans, live catalog recommendations, and independent tests for pickup timing |
 | 6E | Orders and fulfillment | snapshots, atomic reservations and releases, pickup and completion after scope approval |
 | 6F | Staff access workflows | owner-authorized invitations and activation, verified delivery, audit and revocation, last active Owner protection, after scope approval |
 | 7 | Incremental integration | auth first; provider adds book -> student reads -> study plan -> quote/order -> confirmation/reservation -> pickup -> completion/cancellation; actual DB persistence and authorization; reports/notifications; plan and verify Owner-only Staff & Access Management and secure Provider activation; remove mock mode from actual app |
@@ -24,9 +24,10 @@ Phases 3–5 are UI modules in one project, not standalone deployments. Define c
 
 ### Catalog handoff
 
-- **Phase 6D** should read server-computed availability, archive status and optional Asia/Manila restock dates. Confirm how the first scheduler slice handles the late-pickup rule while the live orders and pickup service is still pending.
+- **Phase 6D** uses live availability, archive status and optional Manila restock dates. It includes a pure C++ pickup evaluator with isolated fixtures. Phase 6E can supply each student's relevant orders and pickup dates when those services are available.
 - **Phase 6E** must check that books are active at quote, submission and confirmation. Pending orders containing an archived book remain pending until staff reject them or restore the title and recheck availability. Existing reservations and their fulfillment remain valid. Confirm the conflict response for a pending order with an archived title, and finalize the idempotency and quote-change contracts.
 - **Phase 7** should map preview filters to the catalog API and support server pagination. In management, the existing “All titles” filter maps to `archived=all`. Use the server's `available` and `stockStatus`, show role-appropriate fields, format nullable fields and date-only values, and convert typed peso amounts to integer centavos before submitting. Wire empty, loading and validation states to real responses. Use the approved local cover fallback for `coverUrl: null` and defer upload controls until a safe decoder and storage design are approved.
+- **Phase 7** should populate the study-plan cards and dashboard from the real study-plan responses. Render the server's recommendation and warning codes, show its reference date and current stock, and refresh on focus and after saves. Preserve the preview layout and fields. Use a separate fulfillment status when Phase 6E provides it. A pending order is different from a reservation, and an unknown pickup should display as unknown.
 
 ## Suggested repository organization (create as needed)
 ```

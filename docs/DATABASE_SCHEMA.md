@@ -8,6 +8,8 @@ Phase 6C reuses schema version 2. The catalog starts empty, and every management
 
 Phase 6C writes `ADD`, `PRICE_UPDATE`, `RESTOCK_UPDATE`, `ARCHIVE`, `RESTORE`, and `ADJUST` to `inventory_history`. Each entry records the acting account and a UTC timestamp. Physical adjustments record the reason, stock delta, and old and new counts in `details_json` with `kind: "stock"`. Metadata changes use `ADJUST` with a zero stock delta and `kind: "metadata"`. Price changes record the previous and new centavo values. All these entries have zero reservation delta. A repeated request that leaves values as they were creates no new inventory event.
 
+Phase 6D uses the existing `study_plans` table in schema version 2. It stores the original deadline, study days, confirmed extension total and optional note. The API validates the deadline from 1900 through 2099 and both day totals from 0 through 10,000. The student and book foreign keys and one-plan-per-student-and-book constraint apply during creation. Reads, updates and deletes constrain the student ID. The server recomputes recommendations from stored inputs and current inventory rather than persisting calculated values.
+
 ## Tables
 All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generated UTC ISO 8601; date-only fields YYYY-MM-DD in Asia/Manila; convert pickup local date/time to UTC for storage and render in Asia/Manila. Required columns NOT NULL except explicitly optional. Monetary fields integer centavos, quantities integers, CHECK bounds. Foreign keys default RESTRICT; no cascade deletion of order/audit data. Normalize IDs/emails consistently, unique indexed values, no secrets in logs.
 
