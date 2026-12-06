@@ -7,7 +7,7 @@ Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "paginat
 
 ## Routes
 
-Phase 6B serves a local development landing page at `/`, the diagnostics, the account API, and protected access checks. The browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
+The local server serves a development landing page at `/`, diagnostics, the Phase 6B account API and protected access checks, and the Phase 6C catalog API. Browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
 
 Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
@@ -24,10 +24,10 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | PATCH /api/profile | Signed in | allowed self fields; no role mutation; sensitive identifier/email changes separate verified flow or deferred |
 | POST /api/auth/change-password | Signed in | currentPassword, newPassword; revoke all sessions including the caller; require fresh sign-in; rate limit |
 | GET, PATCH /api/profile/appearance | Signed in | Get or set `appearance` to `light`, `dark`, or `system`. |
-| GET /api/books | Signed in | student active listings; provider include archived via filter; q, availability, course, page |
-| GET /api/books/{id} | Signed in | book info; archived visible provider or related student plan/history only |
+| GET /api/books | Signed in | active listings by default; management can include archived books; see the catalog API filters below |
+| GET /api/books/{id} | Signed in | book details; management and students with their own matching plan or order can see archived detail |
 | POST /api/provider/books | Management | title, author, priceCentavos, stockOnHand, optional metadata/restockDate |
-| PATCH /api/provider/books/{id} | Management | editable catalog metadata and price; not reservedStock |
+| PATCH /api/provider/books/{id} | Management | partial update of catalog metadata or price |
 | POST /api/provider/books/{id}/stock | Management | new physical count, reason; checks reservations |
 | PATCH /api/provider/books/{id}/restock | Management | restockDate (nullable) |
 | POST /api/provider/books/{id}/archive | Management | archive (reason); preserves history |
@@ -66,6 +66,32 @@ Optional later: actual cover upload, restock subscriptions, announcements, accou
 - `GET /student/`, `/provider/`, and `/provider/staff/` return `data.access` for Student, management, and Owner access respectively. They verify the role and active account on the server. The staff access check performs no staff operation. Unauthenticated requests return `401`; disallowed roles or failed origin/CSRF checks return `403`.
 - For JSON endpoints, malformed input returns `400`, oversized bodies `413`, unsupported content types `415`, invalid fields `422`, and throttling `429` with `Retry-After`. Text limits are 120 characters for name and course, 64 for student ID and section, and 32 for year level. Trim outer ASCII spaces from profile strings. Use email addresses with ASCII local parts and DNS-style domain labels, trim surrounding ASCII spaces, and lowercase ASCII letters. Quoted local parts and internationalized email local parts are deferred. Preserve student ID case and reject `@`, with no institution-specific format or domain requirement.
 - Password policy uses 15–256 Unicode scalar values and at most 1,024 UTF-8 bytes. Spaces are allowed, control characters are rejected, and passwords are neither normalized nor truncated.
+
+## Phase 6C catalog API
+
+All catalog requests require a valid session and the configured loopback `Host`. For management writes, send the matching `Origin` and the session's `X-CSRF-Token`. Send `application/json` for JSON bodies, up to 8,192 bytes. The same two GET routes serve Students and management. Responses set `Cache-Control: no-store`.
+
+| List query | Values and behavior |
+|---|---|
+| `q` | Literal substring of title, author, or subject, up to 150 characters |
+| `course`, `subject`, `yearLevel` | Exact matches, each up to 120 characters. Leave empty to omit a filter. |
+| `availability` | `all` (default), `in-stock` (one or more available), `low-stock` (one through five available), or `out-of-stock` (zero available). Specific stock filters apply to active books. |
+| `archived` | `active` (default), `archived`, or `all`. `archived` and `all` require management. |
+| `sort` | `title` (default, ascending), `newest` (creation date descending), `price-asc`, or `price-desc`. Ties use ID ascending, or ID descending for `newest`. |
+| `page`, `pageSize` | Positive integers. `page` defaults to 1. `pageSize` defaults to 20 and is capped at 100. `total` counts matching rows before pagination. Empty results and pages beyond the last page return `data: []`. |
+
+Search and exact text filters compare ASCII letters case-insensitively using SQLite. Percent and underscore are literal search characters. Encode query values in the URL and supply each key at most once.
+
+- Book objects include `id`, `title`, `author`, `priceCentavos`, `isbn`, `publisher`, `edition`, `subject`, `course`, `yearLevel`, `description`, `coverUrl`, `restockDate`, `available`, `stockStatus`, `archived`, `createdAt`, and `updatedAt`. `stockStatus` is `in-stock`, `low-stock`, `out-of-stock`, or `archived`. Management also receives `stockOnHand`, `reservedStock`, and `archivedAt`. Empty optional fields are `null`. The `*At` fields are UTC timestamps.
+- The server computes `available = stockOnHand - reservedStock`. Archived titles have `stockStatus: "archived"` even if the count is positive. Student lists contain active titles including titles with zero available stock. A Student opening an archived book linked to someone else's plan or order receives the same `404` as for a missing book. The API exposes catalog fields without inventory audit rows or storage paths.
+- Create requires `title`, `author`, `priceCentavos`, and `stockOnHand`. It accepts optional `isbn`, `publisher`, `edition`, `subject`, `course`, `yearLevel`, `description`, and `restockDate`. The response is `201` with `data` holding the saved book and `Location: /api/books/{id}`. Every new book starts with zero reservations.
+- The book PATCH route accepts one or more of the editable metadata fields and `priceCentavos`. Omitted fields retain their value. Clear optional text with `null` or an empty string. Adjust physical stock via `/stock` with `stockOnHand` and a nonblank `reason`. Pass `restockDate` to `/restock`; use `null` to clear it. Archive via `/archive` with a nonblank `reason`. Restore accepts an empty body or `{}`. All five updates return `200` with the current saved book in `data`.
+- `priceCentavos` is a JSON integer in centavos of one Philippine peso, from 0 through 100,000,000 inclusive. For example, PHP 350.01 is `35001`. `stockOnHand` is a JSON integer from 0 through 1,000,000 inclusive. Numeric strings, fractions and exponent notation are rejected. Reserved and calculated fields are server-controlled.
+- Title is at most 150 characters, author and individual optional metadata fields at most 120, and description and reasons at most 400. The server trims surrounding spaces, validates UTF-8 and permits line breaks in descriptions and reasons. ISBN, program and year level are free text. Confirm institutional formats and any ISBN uniqueness rules separately.
+- A `restockDate` represents a valid `YYYY-MM-DD` civil date in Asia/Manila. Past estimates are allowed so staff can review or clear them. Setting a date records an estimate and leaves physical and reserved counts intact.
+- Invalid fields, unsupported request fields or list parameters, and malformed numeric book IDs return `422 VALIDATION_ERROR`. Bad JSON or duplicate JSON keys return `400 BAD_REQUEST`. An unauthenticated or disabled account receives `401 AUTH_REQUIRED`. A role denial, failed origin check or failed CSRF check returns `403`. Reducing stock below reservations returns `409 STOCK_BELOW_RESERVED`. Oversized JSON returns `413` and an unsupported content type returns `415`.
+
+The cover API is deferred. `coverUrl` is `null` and the approved frontend placeholder is the fallback. The catalog accepts metadata only, including for records that already have a stored `cover_path`.
 
 ## Example payloads (illustration only)
 `POST /api/orders/quote`: `{ "items": [{ "bookId": 12, "quantity": 2 }] }`

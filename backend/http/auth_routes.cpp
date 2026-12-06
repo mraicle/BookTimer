@@ -2,13 +2,11 @@
 #include "auth/accounts.hpp"
 #include "auth/security.hpp"
 #include "config.hpp"
-#include "http/responses.hpp"
+#include "http/request_support.hpp"
 
-#include <algorithm>
 #include <chrono>
 #include <deque>
 #include <mutex>
-#include <set>
 
 namespace booktimer {
 namespace {
@@ -16,21 +14,18 @@ namespace {
 using crow::HTTPMethod;
 using crow::json::rvalue;
 using crow::json::wvalue;
-using http::error;
+using http::RequestError;
+using http::SessionRequest;
+using http::check_origin;
+using http::cookie_token;
+using http::invalid;
+using http::json_object;
+using http::protected_token;
+using http::string_field;
+using http::success;
 
 constexpr std::string_view cookie_name = "booktimer_session";
 constexpr auto rate_window = std::chrono::seconds(60);
-
-struct RequestError {
-    int status;
-    const char* code;
-    const char* message;
-    const char* field = "";
-};
-
-[[noreturn]] void invalid(const char* field, const char* message) {
-    throw RequestError{422, "VALIDATION_ERROR", message, field};
-}
 
 [[noreturn]] void invalid_login() {
     throw RequestError{401, "INVALID_CREDENTIALS", "Email or password is incorrect."};
@@ -64,48 +59,13 @@ private:
 
 struct AuthContext {
     explicit AuthContext(const Config& config)
-        : config(config), host(config.port == 80 ? "127.0.0.1" : "127.0.0.1:" + std::to_string(config.port)),
-          origin("http://" + host), dummy_hash(auth::password_hash(auth::new_session_token())) {}
+        : config(config), origin(config.port), dummy_hash(auth::password_hash(auth::new_session_token())) {}
 
     Config config;
-    std::string host;
-    std::string origin;
+    http::RequestOrigin origin;
     std::string dummy_hash;
     WorkLimit limits;
 };
-
-void check_origin(const AuthContext& state, const crow::request& request) {
-    if (request.headers.count("Origin") != 1 || request.get_header_value("Origin") != state.origin) {
-        throw RequestError{403, "ORIGIN_REJECTED", "Use the BookTimer origin for this request."};
-    }
-}
-
-rvalue json_object(const crow::request& request, std::initializer_list<std::string_view> allowed) {
-    if (request.body.size() > 8192) throw RequestError{413, "BODY_TOO_LARGE", "The request is too large."};
-    auto type = request.get_header_value("Content-Type");
-    if (request.headers.count("Content-Type") != 1 ||
-        (type != "application/json" && type != "application/json; charset=utf-8")) {
-        throw RequestError{415, "UNSUPPORTED_MEDIA_TYPE", "Send an application/json request."};
-    }
-    auto object = crow::json::load(request.body);
-    if (!object || object.t() != crow::json::type::Object) {
-        throw RequestError{400, "BAD_REQUEST", "Send a valid JSON object."};
-    }
-    std::set<std::string> seen;
-    for (const auto& field : object.keys()) {
-        if (!seen.insert(field).second) throw RequestError{400, "BAD_REQUEST", "JSON fields must be unique."};
-        if (std::find(allowed.begin(), allowed.end(), field) == allowed.end()) {
-            invalid("", "The request contains an unsupported field.");
-        }
-        if (object[field].t() != crow::json::type::String) invalid("", "All supplied fields must be strings.");
-    }
-    return object;
-}
-
-std::string string_field(const rvalue& body, const char* field) {
-    if (!body.has(field)) invalid(field, "This field is required.");
-    return std::string(body[field].s());
-}
 
 std::string profile_text(const rvalue& body, const char* field, std::size_t maximum) {
     const auto value = auth::trim(string_field(body, field));
@@ -119,55 +79,10 @@ std::string new_password(const rvalue& body, const char* field) {
     return password;
 }
 
-std::string cookie_token(const crow::request& request) {
-    if (request.headers.count("Cookie") != 1) return {};
-    std::string_view cookies = request.get_header_value("Cookie");
-    std::string token;
-    bool seen = false;
-    while (!cookies.empty()) {
-        const auto next = cookies.find(';');
-        const auto segment = cookies.substr(0, next);
-        const auto equal = segment.find('=');
-        if (equal != std::string_view::npos && auth::trim(segment.substr(0, equal)) == cookie_name) {
-            if (seen) return {};
-            seen = true;
-            token = auth::trim(segment.substr(equal + 1));
-        }
-        if (next == std::string_view::npos) break;
-        cookies.remove_prefix(next + 1);
-    }
-    return auth::valid_token(token) ? token : std::string{};
-}
-
 void set_cookie(crow::response& response, std::string_view token) {
     // This build binds only to loopback HTTP. A future HTTPS deployment must add Secure.
     response.set_header("Set-Cookie", std::string(cookie_name) + "=" + std::string(token) +
         "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + std::to_string(token.empty() ? 0 : auth::session_lifetime));
-}
-
-struct SessionRequest {
-    Database database;
-    Transaction transaction;
-    auth::Account account;
-
-    SessionRequest(const Config& config, std::string_view token, auth::Access required)
-        : database(config.database_path, Database::Mode::read_write), transaction(database) {
-        auto found = auth::authenticate(database, token);
-        if (!found) throw RequestError{401, "AUTH_REQUIRED", "Sign in to continue."};
-        if (!auth::permits(*found, required)) throw RequestError{403, "FORBIDDEN", "This account cannot access that resource."};
-        account = std::move(*found);
-    }
-};
-
-std::string protected_token(const AuthContext& state, const crow::request& request, bool write = false) {
-    if (write) check_origin(state, request);
-    const auto token = cookie_token(request);
-    if (token.empty()) throw RequestError{401, "AUTH_REQUIRED", "Sign in to continue."};
-    if (write && (request.headers.count("X-CSRF-Token") != 1 ||
-                  !auth::csrf_matches(request.get_header_value("X-CSRF-Token"), token))) {
-        throw RequestError{403, "CSRF_REJECTED", "Refresh your session details and try again."};
-    }
-    return token;
 }
 
 const char* destination(const auth::Account& account) {
@@ -186,17 +101,13 @@ wvalue account_data(const auth::Account& account) {
     return data;
 }
 
-crow::response success(wvalue data, int status = 200) {
-    return http::json_response(status, wvalue{{"data", std::move(data)}});
-}
-
 crow::response session_response(const auth::Account& account, std::string_view token) {
     return success(wvalue{{"account", account_data(account)}, {"destination", destination(account)},
                           {"csrfToken", auth::csrf_token(token)}});
 }
 
 crow::response register_student(AuthContext& state, const crow::request& request) {
-    check_origin(state, request);
+    check_origin(state.origin, request);
     const auto body = json_object(request, {"email", "studentId", "fullName", "course", "yearLevel", "section", "password"});
     const auto email = auth::normalize_email(string_field(body, "email"));
     if (email.empty()) invalid("email", "Enter a valid email address.");
@@ -218,7 +129,7 @@ crow::response register_student(AuthContext& state, const crow::request& request
 }
 
 crow::response login(AuthContext& state, const crow::request& request) {
-    check_origin(state, request);
+    check_origin(state.origin, request);
     const auto body = json_object(request, {"email", "password"});
     const auto email = auth::normalize_email(string_field(body, "email"));
     const auto password = string_field(body, "password");
@@ -233,14 +144,14 @@ crow::response login(AuthContext& state, const crow::request& request) {
 }
 
 crow::response me(AuthContext& state, const crow::request& request) {
-    const auto token = protected_token(state, request);
+    const auto token = protected_token(state.origin, request);
     SessionRequest session(state.config, token, auth::Access::authenticated);
     session.transaction.commit();
     return session_response(session.account, token);
 }
 
 crow::response logout(AuthContext& state, const crow::request& request) {
-    const auto token = protected_token(state, request, true);
+    const auto token = protected_token(state.origin, request, true);
     if (!request.body.empty()) throw RequestError{400, "BAD_REQUEST", "Logout does not accept a request body."};
     SessionRequest session(state.config, token, auth::Access::authenticated);
     auth::logout(session.database, token);
@@ -251,7 +162,7 @@ crow::response logout(AuthContext& state, const crow::request& request) {
 }
 
 crow::response profile(AuthContext& state, const crow::request& request) {
-    SessionRequest session(state.config, protected_token(state, request, true), auth::Access::authenticated);
+    SessionRequest session(state.config, protected_token(state.origin, request, true), auth::Access::authenticated);
     auto& account = session.account;
     const auto body = auth::permits(account, auth::Access::student)
         ? json_object(request, {"fullName", "course", "yearLevel", "section"}) : json_object(request, {"fullName"});
@@ -267,7 +178,7 @@ crow::response profile(AuthContext& state, const crow::request& request) {
 
 crow::response appearance(AuthContext& state, const crow::request& request) {
     const bool write = request.method == HTTPMethod::Patch;
-    SessionRequest session(state.config, protected_token(state, request, write), auth::Access::authenticated);
+    SessionRequest session(state.config, protected_token(state.origin, request, write), auth::Access::authenticated);
     if (write) {
         const auto body = json_object(request, {"appearance"});
         const auto value = string_field(body, "appearance");
@@ -280,7 +191,7 @@ crow::response appearance(AuthContext& state, const crow::request& request) {
 }
 
 crow::response change_password(AuthContext& state, const crow::request& request) {
-    const auto token = protected_token(state, request, true);
+    const auto token = protected_token(state.origin, request, true);
     const auto body = json_object(request, {"currentPassword", "newPassword"});
     const auto current = string_field(body, "currentPassword");
     const auto replacement = new_password(body, "newPassword");
@@ -314,19 +225,7 @@ constexpr struct Route {
 template <typename Handler>
 auto auth_handler(std::shared_ptr<AuthContext> state, Handler handler) {
     return [state = std::move(state), handler](const crow::request& request) {
-        try {
-            if (request.headers.count("Host") != 1 || request.get_header_value("Host") != state->host) {
-                throw RequestError{400, "INVALID_HOST", "Use the configured BookTimer loopback address."};
-            }
-            if ((request.method == HTTPMethod::Get || request.method == HTTPMethod::Head) && !request.body.empty()) {
-                throw RequestError{400, "BAD_REQUEST", "This endpoint does not accept a body."};
-            }
-            return handler(*state, request);
-        } catch (const RequestError& issue) {
-            auto response = error(issue.status, issue.code, issue.message, issue.field);
-            if (issue.status == 429) response.set_header("Retry-After", std::string_view(issue.code) == "AUTH_BUSY" ? "1" : "60");
-            return response;
-        }
+        return http::checked_request(state->origin, request, [&] { return handler(*state, request); });
     };
 }
 
@@ -339,7 +238,7 @@ void add_auth_routes(crow::SimpleApp& app, const Config& config) {
     }
     const auto portal = [&](const char* path, auth::Access access, const char* name) {
         app.route_dynamic(path)(auth_handler(state, [access, name](AuthContext& state, const crow::request& request) {
-            SessionRequest session(state.config, protected_token(state, request), access);
+            SessionRequest session(state.config, protected_token(state.origin, request), access);
             session.transaction.commit();
             return success(wvalue{{"access", name}});
         }));

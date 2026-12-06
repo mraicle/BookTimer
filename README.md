@@ -208,3 +208,66 @@ python tests/frontend/check_auth.py
 python tests/frontend/check_student.py
 python tests/frontend/check_management.py
 ```
+
+## Phase 6C catalog and inventory
+
+The application uses the Phase 6B schema and dependencies. To configure a fresh build directory, use the [full Phase 6A configure command](#phase-6a-application-server). To rebuild the existing configuration, run these commands from the repository root.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+cmake -S . -B build
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+```
+
+The new `catalog_api` test starts BookTimer on a temporary loopback port with an isolated SQLite file. It verifies catalog behavior, concurrent management requests, rollback, audit rows and persistence across restart. The four browser suites above still exercise the approved previews.
+
+### Rehearse with an isolated catalog
+
+In the server PowerShell window, run the following from the repository root. The generated path creates a fresh review database under the ignored `build/` directory. Use a fictional Owner email and display name. Enter a test password at the hidden prompts. Use port 8081 when it is free.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+$env:BOOKTIMER_PORT = '8081'
+$reviewName = 'catalog-review-' + [guid]::NewGuid().ToString('n') + '.sqlite3'
+$env:BOOKTIMER_DB_PATH = Join-Path (Resolve-Path .\build).Path $reviewName
+.\build\booktimer.exe provision-owner
+if ($LASTEXITCODE -ne 0) { throw 'Review Owner provisioning failed.' }
+.\build\booktimer.exe
+```
+
+In a second PowerShell window, run these requests. The commands print catalog results and keep the password and session values in process memory.
+
+```powershell
+$base = 'http://127.0.0.1:8081'
+(Invoke-RestMethod "$base/api/ready").data.status
+$email = Read-Host 'Fictional Owner email'
+$secret = Read-Host 'Test password' -AsSecureString
+$credentials = [System.Net.NetworkCredential]::new('', $secret)
+$loginBody = @{ email = $email; password = $credentials.Password } | ConvertTo-Json -Compress
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -Headers @{ Origin = $base } `
+  -ContentType 'application/json' -Body $loginBody -SessionVariable catalogSession
+Remove-Variable loginBody, credentials, secret
+$writeHeaders = @{ Origin = $base; 'X-CSRF-Token' = $login.data.csrfToken }
+$books = "$base/api/provider/books"
+$empty = Invoke-RestMethod "$base/api/books" -WebSession $catalogSession
+$empty.pagination.total
+$body = @{ title = 'Isolated Review Book'; author = 'Fictional Author'; priceCentavos = 35001; stockOnHand = 7 } |
+  ConvertTo-Json -Compress
+$created = Invoke-RestMethod -Method Post -Uri $books -WebSession $catalogSession `
+  -Headers $writeHeaders -ContentType 'application/json' -Body $body
+$id = $created.data.id
+$created.data | Select-Object title, priceCentavos, stockOnHand, reservedStock, available
+$adjust = @{ stockOnHand = 3; reason = 'Review recount' } | ConvertTo-Json -Compress
+$updated = Invoke-RestMethod -Method Post -Uri "$books/$id/stock" -WebSession $catalogSession `
+  -Headers $writeHeaders -ContentType 'application/json' -Body $adjust
+$updated.data | Select-Object available, stockStatus
+$detail = Invoke-RestMethod "$base/api/books/$id" -WebSession $catalogSession
+$detail.data | Select-Object title, available, stockStatus
+Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -WebSession $catalogSession -Headers $writeHeaders
+Remove-Variable login, writeHeaders, catalogSession
+```
+
+Expect `ready`, a total of `0`, creation at `35001` centavos with seven available and zero reserved, then three available with `low-stock` on both the adjustment and detail response. Press **Ctrl+C** in the server window to stop. Close that PowerShell window to clear its database and port overrides. The review database remains under `build/` if you want to reuse it for a restart check.
+
+See the [catalog API contract](docs/API_SPEC.md#phase-6c-catalog-api) for date, filter, and archive commands. Cover upload remains deferred and the UI can use its approved placeholder. Before enabling uploads, approve a decoder and size limits. Options are a pinned, portable libpng build for PNG-only decode and re-encoding, or the native Windows PNG codec with a Windows-specific implementation and UCRT64 compatibility checks. [libpng manual](https://github.com/pnggroup/libpng/blob/libpng18/manuals/libpng-manual.txt) · [Windows PNG codec](https://learn.microsoft.com/en-us/windows/win32/wic/png-format-overview)

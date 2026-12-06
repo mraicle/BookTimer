@@ -4,6 +4,10 @@ The Phase 6A migration is `database/migrations/001_initial.sql`. It creates empt
 
 Phase 6B adds `database/migrations/002_auth.sql`, which adds account appearance, sessions, and a security audit. Existing rows are preserved and receive the `light` appearance default. Staff invitation and activation records, the order idempotency contract, and configurable business bounds remain deferred. Use isolated fixtures for tests and demos.
 
+Phase 6C reuses schema version 2. The catalog starts empty, and every management change and its audit entries commit in one immediate transaction. New records use the existing zero-reservation default. The catalog API caps prices at 100,000,000 centavos and physical stock at 1,000,000 copies. Availability is computed from physical and reserved stock, with a centralized low-stock threshold of five available copies.
+
+Phase 6C writes `ADD`, `PRICE_UPDATE`, `RESTOCK_UPDATE`, `ARCHIVE`, `RESTORE`, and `ADJUST` to `inventory_history`. Each entry records the acting account and a UTC timestamp. Physical adjustments record the reason, stock delta, and old and new counts in `details_json` with `kind: "stock"`. Metadata changes use `ADJUST` with a zero stock delta and `kind: "metadata"`. Price changes record the previous and new centavo values. All these entries have zero reservation delta. A repeated request that leaves values as they were creates no new inventory event.
+
 ## Tables
 All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generated UTC ISO 8601; date-only fields YYYY-MM-DD in Asia/Manila; convert pickup local date/time to UTC for storage and render in Asia/Manila. Required columns NOT NULL except explicitly optional. Monetary fields integer centavos, quantities integers, CHECK bounds. Foreign keys default RESTRICT; no cascade deletion of order/audit data. Normalize IDs/emails consistently, unique indexed values, no secrets in logs.
 

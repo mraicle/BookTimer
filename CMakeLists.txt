@@ -52,7 +52,8 @@ add_library(booktimer_auth backend/auth/security.cpp backend/auth/accounts.cpp)
 target_link_libraries(booktimer_auth PUBLIC booktimer_database PkgConfig::Sodium)
 
 add_executable(booktimer backend/main.cpp backend/config.cpp backend/auth/provision.cpp
-    backend/http/routes.cpp backend/http/auth_routes.cpp)
+    backend/catalog/books.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
+    backend/http/request_support.cpp backend/http/catalog_routes.cpp)
 target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
 target_link_libraries(booktimer PRIVATE booktimer_auth Crow::Crow)
@@ -77,7 +78,9 @@ if(BUILD_TESTING)
         set_tests_properties(server_foundation PROPERTIES TIMEOUT 90)
         add_test(NAME authentication_api COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/auth_api_test.py" "$<TARGET_FILE:booktimer>")
-        set_tests_properties(authentication_security authentication_api PROPERTIES TIMEOUT 90)
+        add_test(NAME catalog_api COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/catalog_api_test.py" "$<TARGET_FILE:booktimer>")
+        set_tests_properties(authentication_security authentication_api catalog_api PROPERTIES TIMEOUT 90)
     else()
         message(STATUS "Python interpreter unavailable. Skipping the HTTP integration test.")
     endif()
