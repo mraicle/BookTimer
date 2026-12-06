@@ -31,6 +31,9 @@
 .deadlines time { display: block; margin-block-end: var(--space-1); color: var(--link); font-size: var(--text-sm); font-weight: 650; }
 .warning-text { color: var(--danger-ink) !important; }
 .catalog-filters, .student-form { display: grid; gap: var(--space-3); }
+.order-date-filters { display: grid; gap: var(--space-3); margin-block-end: var(--space-4); }
+.order-date-filters .button { justify-self: start; }
+.student-pagination { align-items: center; margin-block-start: var(--space-4); }
 .results-count { margin-block: var(--space-4) var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 .book-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); gap: var(--space-4); }
 .student-page .book-card { display: flex; flex-direction: column; padding: 0; }
@@ -113,9 +116,15 @@
 }
 @media (min-width: 36rem) {
     .catalog-filters { grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); }
+    .live-catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .order-date-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; }
     .field-pair, .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .book-detail { grid-template-columns: 9rem minmax(0, 1fr); align-items: start; }
     .book-detail .book-cover { aspect-ratio: .9; }
+}
+
+@media (min-width: 68rem) {
+    .live-catalog-filters { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 48rem) {
     .dashboard-grid { grid-template-columns: minmax(0, 1.66fr) minmax(0, 1fr); }

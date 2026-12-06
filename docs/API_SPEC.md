@@ -51,7 +51,6 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | GET /api/provider/students | Management | operational lookup, minimal data, paginated |
 | GET /api/provider/dashboard | Management | counts, recent orders, low-stock list |
 | GET /api/provider/reports | Management | date range, demand, collected revenue and status counts |
-| GET /api/student/dashboard | Student | own plan recommendations, counts and recent orders |
 | GET /api/provider/students/{id}, /api/provider/students/{id}/orders | Management | operational profile and paginated order history |
 | GET /api/notifications, /api/notifications/unread-count | Signed in | own notifications and unread count |
 | POST /api/notifications/{id}/read, /api/notifications/read-all | Signed in | mark one or all own notifications read |
@@ -81,6 +80,12 @@ Optional later: actual cover upload, restock subscriptions, announcements, accou
 - The browser forms use the same JSON contracts. The activation body contains `email`, `secret`, `fullName` and `password`. Registration and activation return `201` and direct the user back to sign-in. Login uses the server's portal destination. An expired or revoked session returns `401 AUTH_REQUIRED` on authenticated API calls and the browser moves to `/login`.
 - The browser recovers the CSRF value through `GET /api/auth/me` after a reload and keeps it in memory. After a `CSRF_REJECTED` response it refreshes the session and retries the rejected write once. Sign-out revokes the current cookie through `POST /api/auth/logout`. Appearance changes in a portal save through `PATCH /api/profile/appearance`.
 - Crow embeds the approved pages and their named stylesheets and scripts. This allowlist does not include the development landing page, prototype controls, repository files or database files.
+
+## Phase 7B Student portal
+
+- The Student dashboard uses `GET /api/auth/me` for the greeting and `GET /api/study-plans` across all pages for recommendations and deadline counts. It uses `GET /api/orders?pageSize=3` for recent orders and the filtered `pagination.total` for Active and Ready for pickup counts. There is no `/api/student/dashboard` endpoint.
+- Checkout displays the server quote, including `error.quote` on `PRICE_CHANGED`, before sending accepted prices. The tab keeps the last submitted payload and idempotency key so an unconfirmed submission can be retried unchanged after reload. The cart is scoped to the signed-in account and stores no session credentials.
+- Catalog and order history use server-side filtering and paging. Plans show C++ recommendations alongside existing orders and pickups. A timely reservation takes priority in the displayed guidance. Profile details are read-only. Notification polling and account editing are deferred.
 
 ## Phase 6C catalog API
 

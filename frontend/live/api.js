@@ -1,6 +1,7 @@
 (() => {
     let csrfToken = null;
     let refreshingSession = null;
+    let boundAccount = null;
 
     class ApiError extends Error {
         constructor(status, error = {}) {
@@ -8,10 +9,12 @@
             this.status = status;
             this.code = error.code || "";
             this.fields = error.fields || {};
+            this.quote = error.quote;
+            this.bookId = error.bookId;
         }
     }
 
-    async function send(path, method, body, token) {
+    async function send(path, method, body, token, envelope = false) {
         const url = new URL(path, window.location.origin);
         if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/")) {
             throw new ApiError(0, { message: "Use a BookTimer API path." });
@@ -36,7 +39,7 @@
             throw new ApiError(response.status);
         }
         if (!response.ok) throw new ApiError(response.status, result?.error || {});
-        return result.data;
+        return envelope ? result : result.data;
     }
 
     function expires(error) {
@@ -47,6 +50,11 @@
 
     function acceptSession(data) {
         if (typeof data?.csrfToken !== "string" || !/^[0-9a-f]{64}$/.test(data.csrfToken)) throw new ApiError(200);
+        if (boundAccount !== null && data.account?.id !== boundAccount) {
+            csrfToken = null;
+            window.location.replace("/");
+            throw new ApiError(401, { code: "ACCOUNT_CHANGED", message: "The signed-in account has changed." });
+        }
         csrfToken = data.csrfToken;
         return data;
     }
@@ -61,17 +69,17 @@
         return refreshingSession;
     }
 
-    async function request(path, { method = "GET", body, authenticated = true } = {}) {
+    async function request(path, { method = "GET", body, authenticated = true, envelope = false } = {}) {
         const write = authenticated && !["GET", "HEAD"].includes(method);
         if (write && !csrfToken) await session();
         try {
-            return await send(path, method, body, write ? csrfToken : null);
+            return await send(path, method, body, write ? csrfToken : null, envelope);
         } catch (error) {
             // The CSRF gate rejects the request before any mutation. Recover after cookie rotation.
             if (write && error.code === "CSRF_REJECTED") {
                 await session();
                 try {
-                    return await send(path, method, body, csrfToken);
+                    return await send(path, method, body, csrfToken, envelope);
                 } catch (retryError) {
                     expires(retryError);
                     throw retryError;
@@ -89,6 +97,7 @@
 
     window.BookTimerApi = Object.freeze({
         request, session, destination,
+        bindAccount(id) { boundAccount = id; },
         async signIn(body) {
             return acceptSession(await request("/api/auth/login", { method: "POST", body, authenticated: false }));
         },

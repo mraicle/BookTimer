@@ -451,4 +451,14 @@ For an isolated, repeatable review with automatic cleanup, stop any manual revie
 python -B tests/frontend/check_live_auth.py .\build\booktimer.exe --screenshots frontend/build/live-auth
 ```
 
-The portal entries show the signed-in account, appearance and sign-out controls. Catalog, study plans, checkout, staff-management screens and other business workflows are integrated in later phases. Account recovery is still deferred.
+The portal entries show the signed-in account, appearance and sign-out controls. Staff management, full account settings and account recovery are still deferred.
+
+## Phase 7B live Student portal
+
+The Student portal reads the signed-in profile, study plans, order history and catalog from the C++ server. The catalog starts empty in a fresh database. An authorized Owner or Provider can add review titles through the [catalog API](docs/API_SPEC.md#phase-6c-catalog-api). When checkout cannot confirm the result, reopen the cart and retry the pending submission in the same tab. It keeps the original request so the server can return the existing order if it already committed.
+
+To verify the whole browser flow on an isolated database, build with the [Phase 7A steps](#phase-7a-live-authentication) and leave port 8081 free. The test creates fictional books through the management API, checks both sides of pickup assignment, restarts the server, and removes its temporary database and browser profile. The two optional screenshots go under the ignored build directory.
+
+```powershell
+python -B tests/frontend/check_live_student.py .\build\booktimer.exe --screenshots frontend/build/live-student
+```

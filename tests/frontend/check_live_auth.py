@@ -93,7 +93,10 @@ def sign_in(page, email, password, destination):
     fill(page, "password", password)
     page.click(".submit-button")
     wait_for_path(page, destination)
-    page.wait('document.getElementById("account-content")?.hidden === false')
+    if destination == "/student/":
+        page.wait('document.getElementById("student-actions")?.hidden === false && document.querySelector("h1")?.textContent.startsWith("Welcome")')
+    else:
+        page.wait('document.getElementById("account-content")?.hidden === false')
 
 
 def sign_out(page):
@@ -190,10 +193,10 @@ def check_student(page, email, password):
     submission_result(page, "error")
     assert page.js('document.getElementById("auth-status").textContent.includes("Email or password is incorrect")')
     sign_in(page, email, password, "/student/")
-    assert page.js('document.getElementById("account-greeting").textContent.includes("Fictional Student")')
-    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog, #cart-count"))')
+    assert page.js('document.getElementById("student-menu-name").textContent === "Fictional Student"')
+    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog, #notification-trigger"))')
     page.call("Page.reload")
-    page.wait('document.getElementById("account-role")?.textContent === "Student"')
+    page.wait('document.getElementById("student-menu-name")?.textContent === "Fictional Student"')
     assert page.js('document.cookie.includes("booktimer_session=")') is False
     assert page.js('Object.keys(localStorage).every(key => key === "booktimer.appearance") && sessionStorage.length === 0')
 
@@ -214,8 +217,8 @@ def check_student(page, email, password):
     page.wait('document.documentElement.dataset.theme === "dark"')
     page.click(".avatar")
     page.click('[data-dialog-open="appearance-dialog"]')
-    page.click('#portal-theme input[value="system"]')
-    page.wait('document.querySelector("#portal-theme").disabled === false && BookTimerTheme.preference === "system"')
+    page.click('#student-theme input[value="system"]')
+    page.wait('document.querySelector("#student-theme").disabled === false && BookTimerTheme.preference === "system"')
     page.key("Escape", 27)
     assert page.js('document.activeElement.classList.contains("avatar")')
     cookie = bearer_cookie(page)
@@ -225,7 +228,7 @@ def check_student(page, email, password):
     assert page.js('document.querySelector("h1").textContent === "Access denied" && !document.getElementById("account-content")')
     navigate(page, "/")
     wait_for_path(page, "/student/")
-    page.wait('!document.getElementById("account-content").hidden')
+    page.wait('document.getElementById("student-actions")?.hidden === false')
     sign_out(page)
     check_revoked(cookie, "/student/")
     navigate(page, "/student/")
@@ -283,6 +286,18 @@ def check_staff(page, owner_email, owner_password):
     print("Owner browser login, API invitation, Provider browser activation and revoked-session routing passed", flush=True)
 
 
+def provision_owner(executable, database, email, password):
+    helper = Path(__file__).with_name("owner_console.py")
+    result = subprocess.run(
+        [sys.executable, "-B", str(helper)], input=json.dumps([str(executable.resolve()), str(database), email, password]),
+        text=True, capture_output=True, timeout=40, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if result.returncode:
+        diagnostic = result.stderr.strip().splitlines()
+        detail = diagnostic[-1] if diagnostic else f"exit={result.returncode}"
+        raise RuntimeError(f"Initial Owner could not be provisioned through the CLI. {detail}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -296,15 +311,7 @@ def main():
         workdir = Path(temporary)
         database = workdir / "isolated.sqlite3"
         owner_email, owner_password = "live-owner@example.test", token_hex(20)
-        helper = Path(__file__).with_name("owner_console.py")
-        result = subprocess.run(
-            [sys.executable, "-B", str(helper)], input=json.dumps([str(args.executable.resolve()), str(database),
-            owner_email, owner_password]), text=True, capture_output=True, timeout=40, creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        if result.returncode:
-            diagnostic = result.stderr.strip().splitlines()
-            detail = diagnostic[-1] if diagnostic else f"exit={result.returncode}"
-            raise RuntimeError(f"Initial Owner could not be provisioned through the CLI. {detail}")
+        provision_owner(args.executable, database, owner_email, owner_password)
         with server(database, PORT, workdir), browser_page(workdir / "browser") as page:
             for path in ("/assets/prototype.js", "/frontend/auth/login.html", "/frontend/student/index.html",
                          "/frontend/provider/index.html", "/frontend/development.html", "/.git/config", "/data/booktimer.sqlite3",

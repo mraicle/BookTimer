@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>BookTimer · Student portal</title>
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/tokens.css">
+    <link rel="stylesheet" href="/assets/components.css">
+    <link rel="stylesheet" href="/assets/layout.css">
+    <link rel="stylesheet" href="/assets/student.css">
+    <script src="/assets/components.js" defer></script>
+    <script src="/assets/api.js" defer></script>
+    <script src="/assets/student-data.js" defer></script>
+    <script src="/assets/student-views.js" defer></script>
+    <script src="/assets/live-student.js" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="wordmark" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+            <nav class="section-nav" aria-label="Student navigation">
+                <a href="#overview"><span aria-hidden="true">⌂</span>Overview</a>
+                <a href="#catalog"><span aria-hidden="true">▤</span>Book catalog</a>
+                <a href="#plans"><span aria-hidden="true">◷</span>Study plans</a>
+                <a href="#orders"><span aria-hidden="true">≡</span>My orders</a>
+            </nav>
+            <p class="sidebar-caption"><span class="book-mark" aria-hidden="true"></span>Student portal</p>
+        </aside>
+        <div class="app-content">
+            <header class="topbar">
+                <div class="topbar-start">
+                    <button class="button button-icon nav-trigger" type="button" data-dialog-open="student-navigation" aria-haspopup="dialog" aria-label="Open navigation"><span class="menu-icon" aria-hidden="true"></span></button>
+                    <a class="wordmark compact-brand" href="#overview"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+                    <span class="topbar-title">Student portal <span aria-hidden="true">/</span><strong id="current-view">Overview</strong></span>
+                </div>
+                <div class="topbar-actions" id="student-actions" hidden>
+                    <a class="button button-outline header-cart" id="cart-link" href="#cart"><span class="cart-icon" aria-hidden="true"></span><span class="cart-label">Cart</span><span id="cart-count">0</span></a>
+                    <div class="disclosure" data-disclosure>
+                        <button class="button button-icon avatar" type="button" aria-expanded="false" aria-controls="student-menu" data-disclosure-trigger aria-label="Student profile menu"><span id="student-initials" aria-hidden="true"></span></button>
+                        <div class="disclosure-panel profile-panel" id="student-menu" hidden>
+                            <p><strong id="student-menu-name"></strong><small>Student</small></p>
+                            <a href="#profile">Student profile</a>
+                            <button type="button" data-dialog-open="appearance-dialog">Appearance</button>
+                            <button id="sign-out" type="button" data-action="sign-out">Sign out</button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <main id="main" class="student-page" tabindex="-1">
+                <noscript><p>Enable JavaScript to use the Student portal.</p></noscript>
+                <div id="student-view"></div>
+            </main>
+        </div>
+    </div>
+
+    <dialog class="dialog drawer" id="student-navigation" aria-labelledby="student-navigation-title">
+        <div class="dialog-heading"><h2 id="student-navigation-title">Student portal</h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close navigation" autofocus>×</button></div>
+        <nav class="section-nav" aria-label="Mobile student navigation">
+            <a href="#overview"><span aria-hidden="true">⌂</span>Overview</a>
+            <a href="#catalog"><span aria-hidden="true">▤</span>Book catalog</a>
+            <a href="#plans"><span aria-hidden="true">◷</span>Study plans</a>
+            <a href="#orders"><span aria-hidden="true">≡</span>My orders</a>
+        </nav>
+    </dialog>
+    <dialog class="dialog" id="appearance-dialog" aria-labelledby="appearance-title">
+        <div class="dialog-heading"><h2 id="appearance-title">Appearance</h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close appearance" autofocus>×</button></div>
+        <fieldset class="choice-list" data-theme-control id="student-theme">
+            <legend>Color theme</legend>
+            <label><input type="radio" name="student-theme" value="light"> Light</label>
+            <label><input type="radio" name="student-theme" value="dark"> Dark</label>
+            <label><input type="radio" name="student-theme" value="system"> System</label>
+        </fieldset>
+    </dialog>
+    <dialog class="dialog student-dialog" id="student-dialog" aria-labelledby="student-dialog-title">
+        <div class="dialog-heading"><h2 id="student-dialog-title"></h2><button class="button button-icon" type="button" data-dialog-close aria-label="Close dialog" autofocus>×</button></div>
+        <div id="student-dialog-body"></div>
+    </dialog>
+    <div class="toast" id="student-toast" data-toast hidden>
+        <span class="toast-icon" aria-hidden="true">•</span><p data-toast-message></p>
+        <button class="button button-icon" type="button" data-toast-dismiss aria-label="Dismiss notification">×</button>
+    </div>
+    <div class="visually-hidden" id="student-announcement" role="status" aria-atomic="true"></div>
+</body>
+</html>

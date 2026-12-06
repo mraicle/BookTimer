@@ -20,6 +20,10 @@ inline constexpr File files[] = {
     {"/assets/api.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@api_js@)BOOKTIMER"},
     {"/assets/live-auth.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@live_auth_js@)BOOKTIMER"},
     {"/assets/portal.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@portal_js@)BOOKTIMER"},
+    {"/assets/student.css", "text/css; charset=utf-8", R"BOOKTIMER(@student_css@)BOOKTIMER"},
+    {"/assets/student-data.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@student_data_js@)BOOKTIMER"},
+    {"/assets/student-views.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@student_views_js@)BOOKTIMER"},
+    {"/assets/live-student.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@live_student_js@)BOOKTIMER"},
 };
 
 inline constexpr char login_page[] = R"BOOKTIMER(@login_html@)BOOKTIMER";
