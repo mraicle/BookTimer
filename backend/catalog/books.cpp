@@ -1,4 +1,5 @@
 #include "catalog/books.hpp"
+#include "notifications/notifications.hpp"
 
 #include <tuple>
 
@@ -46,18 +47,21 @@ auto metadata(const BookDetails& details) {
                     details.subject, details.course, details.year_level, details.description);
 }
 
-void record(const Database& db, std::int64_t id, std::int64_t actor, std::string_view event,
+std::int64_t record(const Database& db, std::int64_t id, std::int64_t actor, std::string_view event,
             std::int64_t stock_delta, std::string_view reason, std::string_view details) {
     auto insert = db.prepare("INSERT INTO inventory_history(book_id, actor_user_id, event_type, stock_delta, "
                              "reserved_delta, reason, details_json, created_at) VALUES "
-                             "(?1, ?2, ?3, ?4, 0, NULLIF(?5,''), NULLIF(?6,''), strftime('%Y-%m-%dT%H:%M:%fZ','now'));");
+                             "(?1, ?2, ?3, ?4, 0, NULLIF(?5,''), NULLIF(?6,''), strftime('%Y-%m-%dT%H:%M:%fZ','now')) RETURNING id;");
     insert.bind(1, id);
     insert.bind(2, actor);
     insert.bind(3, event);
     insert.bind(4, stock_delta);
     insert.bind(5, reason);
     insert.bind(6, details);
+    if (!insert.step()) throw std::runtime_error("Could not record inventory audit");
+    const auto history = insert.integer(0);
     insert.step();
+    return history;
 }
 
 const char* order_clause(Sort sort) {
@@ -171,9 +175,10 @@ Book adjust_stock(const Database& db, std::int64_t actor, const Book& book,
     update.bind(2, book.id);
     if (!update.step()) throw StockConflict{};
     update.step();
-    record(db, book.id, actor, "ADJUST", stock_on_hand - book.stock_on_hand, reason,
+    const auto history = record(db, book.id, actor, "ADJUST", stock_on_hand - book.stock_on_hand, reason,
            "{\"kind\":\"stock\",\"oldStockOnHand\":" + std::to_string(book.stock_on_hand) +
                ",\"newStockOnHand\":" + std::to_string(stock_on_hand) + "}");
+    notifications::inventory_event(db, history, book.id, book.available(), stock_on_hand - book.reserved_stock, book.archived());
     return saved_book(db, book.id);
 }
 

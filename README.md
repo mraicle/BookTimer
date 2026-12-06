@@ -387,3 +387,42 @@ $completed.data | Select-Object orderRef, status, totalCentavos, amountPaidCenta
 ```
 
 Expect `PENDING` with the original quote due, then `COMPLETED` with that amount recorded as paid and zero due. The pickup response shows noon in Manila. Replay the original `$checkout` from the Student window to confirm the same order ID and current status. Sign out of both review sessions and press **Ctrl+C** in the server window. The review database is isolated under `build/`. See the [order and pickup API](docs/API_SPEC.md#phase-6e-order-and-pickup-api) for conflicts, other status transitions, and list filters.
+
+## Phase 6F staff, notifications and reports
+
+Build with the existing MSYS2 configuration and run the complete CTest suite, or run just the management integration tests. They use isolated SQLite files with fictional accounts, test a populated schema-v3 migration, and stop their loopback servers.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+cmake -S . -B build
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure -R '^management_api$'
+```
+
+### Review Provider activation locally
+
+Start a new review database on port 8081 using the [isolated server walkthrough](#rehearse-with-an-isolated-catalog). Sign in as its fictional Owner using the [account login commands](#verify-an-account-over-loopback) with `$base = 'http://127.0.0.1:8081'`. Run through login and keep the session open. The following rehearsal holds the one-time secret in memory, passes it directly into the activation body, and prints only status and role.
+
+```powershell
+$ownerHeaders = @{ Origin = $base; 'X-CSRF-Token' = $login.data.csrfToken }
+$providerEmail = 'review-' + [guid]::NewGuid().ToString('n') + '@example.test'
+$inviteBody = @{ email = $providerEmail } | ConvertTo-Json -Compress
+$issued = Invoke-RestMethod -Method Post -Uri "$base/api/owner/staff/invitations" `
+  -WebSession $booktimerSession -Headers $ownerHeaders -ContentType 'application/json' -Body $inviteBody
+$secretPassword = Read-Host 'Fictional Provider password (15 characters or more)' -AsSecureString
+$providerCredentials = [System.Net.NetworkCredential]::new('', $secretPassword)
+$activationBody = @{ email = $providerEmail; secret = $issued.data.secret; fullName = 'Fictional Provider';
+  password = $providerCredentials.Password } | ConvertTo-Json -Compress
+$activated = Invoke-RestMethod -Method Post -Uri "$base/api/auth/staff/activate" `
+  -Headers @{ Origin = $base } -ContentType 'application/json' -Body $activationBody
+Remove-Variable issued, activationBody, secretPassword, providerCredentials
+$activated.data.account.role
+(Invoke-RestMethod "$base/api/owner/staff/invitations?status=ACCEPTED" -WebSession $booktimerSession).data |
+  Select-Object email, status, acceptedAt
+(Invoke-RestMethod "$base/api/provider/reports" -WebSession $booktimerSession).data.period
+```
+
+Expect role `provider`, an `ACCEPTED` invitation and zero realized sales in a fresh review database. Sign in as the Provider separately to check the activation notice via `GET /api/notifications`. Use the Owner's audit list to see the issue and acceptance. The [Phase 6F API contract](docs/API_SPEC.md#phase-6f-management-services) includes the disable, restore, revoke, directory, report and notification endpoints. Sign out and stop the server with **Ctrl+C**. The review data is under `build/`.
+
+Invitees enter the exact invited email and the secret in the activation body. Share one-time secrets privately. Keep them out of URLs, shell transcripts, shared messages and saved browser storage. The default invitation lifetime is 24 hours. To choose a different lifetime for a review, set `BOOKTIMER_INVITATION_HOURS` to an integer from 1 through 168 in the server's PowerShell window before starting it. This applies to newly issued invitations.

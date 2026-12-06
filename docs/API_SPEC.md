@@ -51,10 +51,15 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | GET /api/provider/dashboard | Management | counts, recent orders, low-stock list |
 | GET /api/provider/reports | Management | date range, demand, collected revenue and status counts |
 | GET /api/student/dashboard | Student | own plan recommendations, counts and recent orders |
-| GET /api/notifications | Signed in | own notifications and unread count |
-| POST /api/notifications/{id}/read | Resource owner | mark read |
-
-Planned Owner-only Staff & Access Management includes authorizing staff emails, issuing activation invitations, listing personnel, revoking access, disabling staff accounts, and auditing changes. Define the exact endpoints and invitation delivery in the backend phase. The server must verify individual permissions, reject removal of the last active Owner, and require secure activation and password authentication even for authorized emails.
+| GET /api/provider/students/{id}, /api/provider/students/{id}/orders | Management | operational profile and paginated order history |
+| GET /api/notifications, /api/notifications/unread-count | Signed in | own notifications and unread count |
+| POST /api/notifications/{id}/read, /api/notifications/read-all | Signed in | mark one or all own notifications read |
+| GET, PATCH /api/profile/notification-preferences | Signed in | optional account notification preferences |
+| GET /api/owner/staff, /api/owner/staff/audit | Owner | staff accounts and access audit |
+| GET, POST /api/owner/staff/invitations | Owner | list invitations or issue a Provider invitation |
+| POST /api/owner/staff/invitations/{id}/revoke | Owner | revoke a pending invitation |
+| POST /api/owner/staff/{id}/access | Owner | disable, restore or revoke a staff account |
+| POST /api/auth/staff/activate | Invited Provider | activate through email, invitation secret and new account credentials |
 
 Optional later: actual cover upload, restock subscriptions, announcements, account recovery. Document contracts before implementation; no nonfunctional controls in real mode. `/api/database` remains isolated Phase 0 smoke test only, not public production API.
 
@@ -136,3 +141,27 @@ Every request requires the configured loopback `Host` and an active session. POS
 - Phase 7 can show the raw new-purchase `action` separately from fulfillment. A timely reserved pickup is a reason to guide the Student toward collection. Pending requests do not guarantee acquisition. Completed acquisitions are context for the Student to review. An archived title can still have a viable existing reservation.
 
 Student and management frontends should refresh data on focus, after writes, and periodically while visible.
+
+## Phase 6F management services
+
+### Staff access and activation
+
+- Staff, invitation and audit lists use `page` and `pageSize` with defaults of 1 and 20 and maximum size 100. Invitation `status` accepts `PENDING`, `EXPIRED`, `ACCEPTED` or `REVOKED`. Staff status is `ACTIVE`, `DISABLED`, or `REVOKED`. Audit entries include actor, account or invitation, action, time and reason where applicable.
+- `POST /api/owner/staff/invitations` accepts `{"email":"provider@example.test"}` and returns `201` with `data.invitation` and `data.secret`. The one-time secret is 64 hex characters from 256 random bits. Share it privately with the intended recipient. The server returns it only on creation and stores a namespaced digest. Use a JSON body at activation and keep the secret out of URLs, logs and browser storage. The default expiry is 24 hours, configurable at process start via `BOOKTIMER_INVITATION_HOURS` (1–168).
+- An email already associated with any account or an unexpired pending invitation returns `409 INVITATION_CONFLICT`. Expired or revoked invitations permit reinviting an unused email. If someone registers that email before activation, the invitation cannot change their role. `POST /api/auth/staff/activate` accepts `email`, `secret`, `fullName` and `password`, checks Origin and applies the existing Argon2id password policy and authentication work limit. It returns `201` with a Provider account. Sign in normally to establish a session. Unavailable invitations return generic `400 INVITATION_INVALID`. Manual handoff establishes possession of the secret. Email delivery and institutional identity verification remain deferred.
+- Invitation revocation takes a nonblank `reason` of up to 400 characters and applies to a pending invitation. Staff access takes `action` (`DISABLE`, `RESTORE` or `REVOKE`) and the same reason field. Disabling temporarily blocks access. Restore requires a disabled, unrevoked account and a new sign-in. Revocation is permanent in the API and retains the role and historical account. Any action that would remove the last active Owner returns `409 LAST_ACTIVE_OWNER`. Access checks, session revocation, audit and security notification commit together.
+
+### In-app notifications
+
+- Feed `GET /api/notifications` uses `page`, `pageSize` and optional `unread=true|false`. The response contains `data`, `pagination`, and the account-wide `unreadCount`. Entries include `id`, `type`, `title`, `message`, `orderId`, `bookId`, `createdAt`, `readAt`, and `read`. Order and book references are nullable. `GET /api/notifications/unread-count` returns `data.unreadCount`.
+- The two read POSTs accept an empty body and return `204`. A missing or other account's notification returns `404`. Repeated read calls preserve the first read timestamp.
+- `GET /api/profile/notification-preferences` returns `restockAlerts` (default false) and `inventoryAlerts` (default true). PATCH accepts either or both JSON booleans. Optional flags apply to restock and low-stock/out-of-stock events. Essential order, pickup, and account-security events are always enabled.
+- Active Providers and Owners get order submission and Student cancellation. Students get confirmation, rejection, preparation, readiness, management cancellation, pickup assignment and revision, and completion for their own orders. Both audiences get relevant missed pickups. Security notices go to the affected account. Inventory notices reach opted-in active management when available stock moves into low or out-of-stock. A restock notice goes to opted-in active Students with a plan for the active book whose effective deadline has yet to pass. Restock requires available copies to move from zero to positive through a physical stock change or reservation release. Estimated dates and re-listing alone do not trigger alerts.
+- Feed and unread-count polling evaluate up to 32 overdue active pickup schedules in an immediate transaction. Each schedule revision can produce one missed event per recipient. After downtime, successive polls process any backlog that still has active reservations. A replaced or terminal schedule leaves the pending queue. Evaluation changes neither order status nor stock.
+
+### Directory and reporting
+
+- Management lists Students with `q` (literal ASCII-case-insensitive name or Student ID search), `course` and `yearLevel` (exact ASCII-case-insensitive filters), `page` and `pageSize`. Results sort by name, Student ID, then numeric ID. Profile fields are `id`, `studentId`, `fullName`, `course`, `yearLevel`, `section` and `active`. The order-history route accepts the existing order date, status and page filters for that Student only.
+- `GET /api/provider/reports` accepts inclusive Manila `from` and `to` dates in 1900–2099. It defaults to the previous 29 calendar days and today, or 29 days before the supplied end date. Dates are converted to a half-open UTC range. `period` includes realized revenue, paid and legacy-paid counts by payment timestamp, new orders by creation time, completed orders by completion time, and cancellations and rejections by status-event time. `popularBooks` groups completed and paid sales in that payment range by book ID and sold quantity. `page` and `pageSize` page that grouping.
+- `current` reports live pending and active counts, physical, reserved and available stock, numbers of low and out-of-stock active titles and upcoming and overdue pickups. Current inventory includes archived stock in physical and reservation totals. `inventoryAlerts` returns up to 20 low or out-of-stock active titles, ordered by available copies, title and ID. Use the catalog filters for the full alert list. `GET /api/provider/dashboard` returns current metrics, today's Manila metrics, five recent orders and the same inventory alerts.
+- Realized sales require a completed and paid order. Prefer the payment row's amount and timestamp where it exists. For a valid legacy paid order without a row, use its original total and paid timestamp once. The report exposes the legacy count. No historical payment actor is inferred.

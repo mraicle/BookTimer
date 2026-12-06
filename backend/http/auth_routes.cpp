@@ -1,6 +1,7 @@
 #include "http/auth_routes.hpp"
 #include "auth/accounts.hpp"
 #include "auth/security.hpp"
+#include "auth/staff.hpp"
 #include "config.hpp"
 #include "http/request_support.hpp"
 
@@ -51,6 +52,7 @@ public:
     std::deque<std::chrono::steady_clock::time_point> login;
     std::deque<std::chrono::steady_clock::time_point> registration;
     std::deque<std::chrono::steady_clock::time_point> password_change;
+    std::deque<std::chrono::steady_clock::time_point> activation;
 
 private:
     std::mutex count_mutex_;
@@ -207,6 +209,31 @@ crow::response change_password(AuthContext& state, const crow::request& request)
     return response;
 }
 
+crow::response activate_staff(AuthContext& state, const crow::request& request) {
+    check_origin(state.origin, request);
+    const auto body = json_object(request, {"email", "secret", "fullName", "password"});
+    const auto email = auth::normalize_email(string_field(body, "email"));
+    const auto secret = string_field(body, "secret");
+    const auto name = profile_text(body, "fullName", 120);
+    const auto password = new_password(body, "password");
+    const auto work = state.limits.acquire(state.limits.activation, 20);
+    Database db(state.config.database_path, Database::Mode::read_write);
+    if (!staff::can_activate(db, email, secret, auth::now_seconds())) {
+        throw RequestError{400, "INVITATION_INVALID", "The invitation is unavailable."};
+    }
+    const auto hash = auth::password_hash(password);
+    Transaction transaction(db);
+    try {
+        const auto id = staff::activate(db, email, secret, name, hash, auth::now_seconds());
+        transaction.commit();
+        auto response = success(wvalue{{"account", wvalue{{"id", id}, {"role", "provider"}, {"email", email}, {"fullName", name}}}}, 201);
+        response.set_header("Referrer-Policy", "no-referrer");
+        return response;
+    } catch (const staff::Error& issue) {
+        throw RequestError{issue.status, issue.code, issue.message};
+    }
+}
+
 constexpr struct Route {
     const char* path;
     HTTPMethod method;
@@ -217,6 +244,7 @@ constexpr struct Route {
     {"/api/auth/me", HTTPMethod::Get, me},
     {"/api/auth/logout", HTTPMethod::Post, logout},
     {"/api/auth/change-password", HTTPMethod::Post, change_password},
+    {"/api/auth/staff/activate", HTTPMethod::Post, activate_staff},
     {"/api/profile", HTTPMethod::Patch, profile},
     {"/api/profile/appearance", HTTPMethod::Get, appearance},
     {"/api/profile/appearance", HTTPMethod::Patch, appearance},

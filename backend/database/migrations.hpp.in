@@ -10,4 +10,7 @@ inline constexpr char auth_schema[] = R"BOOKTIMER(
 inline constexpr char orders_schema[] = R"BOOKTIMER(
 @orders_schema@
 )BOOKTIMER";
+inline constexpr char management_schema[] = R"BOOKTIMER(
+@management_schema@
+)BOOKTIMER";
 }

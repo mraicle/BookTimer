@@ -179,7 +179,7 @@ def main():
             print("Study plan validation, ownership, editing, rollback, current inventory and archive handling passed")
         with server(database, port, workdir):
             assert test.sql("SELECT * FROM study_plans ORDER BY id") == saved_inputs
-            assert test.sql("PRAGMA user_version") == [(3,)]
+            assert test.sql("PRAGMA user_version") == [(4,)]
             assert assert_reference_date(test, path + "/recommendation", student)["action"] == "BUY_BY"
             remove_plan(test, path, student)
             error(test, path, 404, "NOT_FOUND", session=student)

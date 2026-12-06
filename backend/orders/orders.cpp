@@ -1,5 +1,6 @@
 #include "orders/orders.hpp"
 #include "catalog/books.hpp"
+#include "notifications/notifications.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -109,9 +110,10 @@ void apply_inventory(const Database& db, const Order& order, std::int64_t actor,
     for (const auto& line : lines) {
         const auto physical_delta = fulfill ? -line.quantity : 0;
         const auto reserved_delta = reserve ? line.quantity : -line.quantity;
+        const auto book = catalog::find_book(db, line.book_id);
+        if (!book) throw OrderError{409, "RESERVATION_CONFLICT", "An order book is missing.", line.book_id};
         if (reserve) {
-            const auto book = catalog::find_book(db, line.book_id);
-            if (!book || book->archived()) {
+            if (book->archived()) {
                 throw OrderError{409, "BOOK_ARCHIVED", "An order book is archived.", line.book_id};
             }
             if (book->available() < line.quantity) {
@@ -127,14 +129,18 @@ void apply_inventory(const Database& db, const Order& order, std::int64_t actor,
         }
         update.step();
         auto audit = db.prepare("INSERT INTO inventory_history(book_id,actor_user_id,order_id,event_type,stock_delta,"
-            "reserved_delta,created_at) VALUES (?1,?2,?3,?4,?5,?6,strftime('%Y-%m-%dT%H:%M:%fZ','now'));");
+            "reserved_delta,created_at) VALUES (?1,?2,?3,?4,?5,?6,strftime('%Y-%m-%dT%H:%M:%fZ','now')) RETURNING id;");
         audit.bind(1, line.book_id);
         audit.bind(2, actor);
         audit.bind(3, order.id);
         audit.bind(4, reserve ? "RESERVE" : fulfill ? "FULFILL" : "RELEASE");
         audit.bind(5, physical_delta);
         audit.bind(6, reserved_delta);
+        if (!audit.step()) throw std::runtime_error("Could not record inventory audit");
+        const auto history_id = audit.integer(0);
         audit.step();
+        notifications::inventory_event(db, history_id, line.book_id, book->available(),
+                                       book->available() + physical_delta - reserved_delta, book->archived());
     }
 }
 
@@ -235,6 +241,7 @@ std::int64_t record_history(const Database& db, std::int64_t order, std::int64_t
     if (!insert.step()) throw std::runtime_error("Could not record order history");
     const auto id = insert.integer(0);
     insert.step();
+    notifications::order_event(db, id, order, actor, event, to);
     return id;
 }
 

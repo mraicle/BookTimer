@@ -3,6 +3,7 @@
 #include "catalog/books.hpp"
 #include "config.hpp"
 #include "http/request_support.hpp"
+#include "management/management.hpp"
 #include "orders/orders.hpp"
 
 #include <algorithm>
@@ -247,7 +248,8 @@ Filter list_filter(const crow::request& req, std::int64_t student, bool pickups,
 crow::response list_response(const SessionRequest& session, const Filter& filter, Time now) {
     const auto page = list_orders(session.database, filter);
     wvalue::list results;
-    for (const auto& order : page.orders) results.push_back(order_json(session.database, order, filter.student_id == 0, now));
+    const bool management = auth::permits(session.account, auth::Access::management);
+    for (const auto& order : page.orders) results.push_back(order_json(session.database, order, management, now));
     return http::json_response(200, wvalue{{"data", std::move(results)},
         {"pagination", wvalue{{"page", filter.offset / filter.limit + 1}, {"pageSize", filter.limit}, {"total", page.total}}}});
 }
@@ -298,6 +300,15 @@ void add_order_routes(crow::SimpleApp& app, const Config& config) {
     CROW_ROUTE(app, "/api/provider/orders")([&config, origin](const crow::request& req) {
         return order_request(config, origin, req, auth::Access::management, [&](const SessionRequest& session, Time now) {
             return list_response(session, list_filter(req, 0, false, now), now);
+        });
+    });
+    CROW_ROUTE(app, "/api/provider/students/<string>/orders")([&config, origin](const crow::request& req, std::string id) {
+        return order_request(config, origin, req, auth::Access::management, [&](const SessionRequest& session, Time now) {
+            const auto student_id = http::positive_number(id, "id", std::numeric_limits<std::int64_t>::max());
+            if (!management::find_student(session.database, student_id)) {
+                throw RequestError{404, "NOT_FOUND", "The student account was not found."};
+            }
+            return list_response(session, list_filter(req, student_id, false, now), now);
         });
     });
     CROW_ROUTE(app, "/api/provider/orders/<string>/transition").methods(HTTPMethod::Post)(

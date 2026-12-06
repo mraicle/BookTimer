@@ -389,7 +389,7 @@ def check_legacy(workdir):
     port = free_port()
     test = CatalogTest(port, path)
     with server(path, port, workdir):
-        assert test.sql("PRAGMA user_version") == [(3,)]
+        assert test.sql("PRAGMA user_version") == [(4,)]
         owner, _ = test.account("migration-owner", "owner")
         assert detail(test, owner, 1)["amountPaidCentavos"] == 909
         assert stock(test, 1) == [(5, 1)] and detail(test, owner, 2)["pickup"]["state"] == "OVERDUE"

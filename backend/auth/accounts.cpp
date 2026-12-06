@@ -1,5 +1,6 @@
 #include "auth/accounts.hpp"
 #include "auth/security.hpp"
+#include "notifications/notifications.hpp"
 
 namespace booktimer::auth {
 namespace {
@@ -37,12 +38,15 @@ void store_password(const Database& db, std::int64_t id, std::string_view hash) 
     update.step();
 }
 
-void audit(const Database& db, std::int64_t id, std::string_view event) {
+std::int64_t audit(const Database& db, std::int64_t id, std::string_view event) {
     auto insert = db.prepare("INSERT INTO security_audit(user_id, event_type, created_at) "
-                             "VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));");
+                             "VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) RETURNING id;");
     insert.bind(1, id);
     insert.bind(2, event);
+    if (!insert.step()) throw std::runtime_error("Could not record security audit");
+    const auto audit_id = insert.integer(0);
     insert.step();
+    return audit_id;
 }
 
 }
@@ -201,7 +205,8 @@ bool change_password(const Database& db, std::string_view token, std::int64_t us
     if (!account || account->id != user_id || !latest || latest->hash != credentials->hash) return false;
     store_password(db, user_id, replacement_hash);
     revoke_user_sessions(db, user_id);
-    audit(db, user_id, "PASSWORD_CHANGED");
+    const auto event = audit(db, user_id, "PASSWORD_CHANGED");
+    notifications::account_event(db, user_id, notifications::Event::password_changed, "security:" + std::to_string(event));
     transaction.commit();
     return true;
 }

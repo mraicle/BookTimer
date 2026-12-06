@@ -40,6 +40,8 @@ Config configuration_from_environment() {
         "BOOKTIMER_PORT must be a number between 1 and 65535."));
     config.login_attempts = bounded_setting("BOOKTIMER_LOGIN_ATTEMPTS", config.login_attempts, 120,
         "BOOKTIMER_LOGIN_ATTEMPTS must be a number between 1 and 120.");
+    config.invitation_hours = bounded_setting("BOOKTIMER_INVITATION_HOURS", config.invitation_hours, 168,
+        "BOOKTIMER_INVITATION_HOURS must be a number between 1 and 168.");
     return config;
 }
 

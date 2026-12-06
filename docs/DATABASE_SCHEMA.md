@@ -12,6 +12,8 @@ Phase 6D uses the existing `study_plans` table in schema version 2. It stores th
 
 Phase 6E adds migration `003_orders.sql`. It preserves order, account, pickup and inventory rows and adds the checkout key, payment and pickup-revision tables. Existing paid orders keep their stored total and paid timestamp. If a historical order lacks a payment row, reads derive the paid amount from the existing total and payment status. The migration creates no payment actor for historical transactions.
 
+Phase 6F adds `004_management.sql`. It preserves existing rows and adds Provider invitations, access audit, durable notification event keys and preferences, and processed missed-pickup revisions. Staff revocation is a nullable timestamp on the account and requires inactive staff status. No historical events or payment rows are synthesized.
+
 ## Tables
 All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generated UTC ISO 8601; date-only fields YYYY-MM-DD in Asia/Manila; convert pickup local date/time to UTC for storage and render in Asia/Manila. Required columns NOT NULL except explicitly optional. Monetary fields integer centavos, quantities integers, CHECK bounds. Foreign keys default RESTRICT; no cascade deletion of order/audit data. Normalize IDs/emails consistently, unique indexed values, no secrets in logs.
 
@@ -34,9 +36,12 @@ All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generat
 
 Optional later: `restock_subscriptions` unique(user_id,book_id), `announcements` (provider authored, text only), settings for low-stock threshold/pickup defaults. If deferred, document and hide unfinished UI. Appearance may remain browser-local.
 
-## Planned staff access records
+## Staff and notification records
 
-Design staff authorization, invitation and activation records and an append-only access audit in Phase 6F. Remember who authorized, activated, revoked or disabled access and when. Separate email authorization from account activation. Activation must use verified, expiring, single-use invitations. Authorizing an email alone cannot create an active session. The Phase 6B database trigger revokes existing sessions when an account is disabled or its role changes. Phase 6F must also authorize every change server-side and reject any change that would leave zero active Owners in the same transaction as the access change.
+- `staff_invitations` stores a normalized email, the Provider role, namespaced digest, issuing Owner, integer UTC issue and expiry times, and acceptance or revocation metadata. Issuance checks for an existing account or live pending invitation in an immediate transaction. Activation creates the Provider and consumes the invitation in one transaction.
+- `staff_access_history` records actor, affected account or invitation, action, reason and time. For an acceptance, the activated Provider is the actor and the invitation links the issuing Owner. The Phase 6B session trigger and explicit revocation share the staff access transaction. Restoration leaves previous sessions revoked. The same transaction checks the last active Owner rule.
+- `notification_preferences` stores nullable-by-absence settings keyed by user. The defaults are restock alerts off and inventory alerts on. Existing notifications keep their original read state. New notifications carry an event key unique per recipient. Order history, inventory history and security audit IDs key their respective events.
+- `missed_pickup_events` identifies processed pickup and revision pairs. A preexisting schedule without a revision has revision zero. Each poll processes a bounded batch of active orders with elapsed pickups. The processed pair and notifications commit together.
 
 ## Relationships
 - One user -> many orders, sessions, plans, notifications.
@@ -49,7 +54,7 @@ All mutating commands authorize the actor, validate inputs, use server timestamp
 
 Active reservation claims are the snapshot lines of orders in `CONFIRMED`, `PREPARING`, and `READY_FOR_PICKUP`. Before reserving, releasing or fulfilling a line, the inventory update checks the stored aggregate against the sum of active claims. A legacy surplus is preserved. An aggregate below its existing claims causes `409 RESERVATION_CONFLICT` and full rollback. `order_history` provides the event source for future notifications.
 
-Payment invariant: UNPAID for nonterminal active orders; PAID for completed (including zero total, no money collected); NOT_DUE for cancelled/rejected. Snapshot totals remain immutable and amount due is derived (total only for active unpaid orders). Status history append-only; no direct client writes to database. Store price/quantity limits with checked 64-bit arithmetic to prevent overflow; e.g. max 10^8 centavos per item, quantity 1–100 per line, max 50 lines per order; these are proposed operational bounds, adjustable by owner.
+Payment invariant: UNPAID for nonterminal active orders, PAID for completed including zero totals, and NOT_DUE for cancellations or rejections. Snapshot totals remain immutable and amount due is derived. The realized sales report joins at most one authoritative payment row per paid and completed order. Valid pre-003 paid orders without a row use the historical total and paid timestamp once. Completion and status-event timestamps control their respective counters. Inventory totals represent current stock. Monetary aggregation stays in SQLite's signed integer range.
 
 ## Indexes and reporting
 Index orders(student_id,created_at), orders(status,created_at), order_items(book_id), order_history(order_id,created_at), pickups(scheduled_at), books(archived_at,title), study_plans(student_id), notifications(user_id,read_at,created_at), inventory_history(book_id,created_at). Use actual SQL query plans before adding complexity. Provider revenue = sum completed order totals in chosen local date range; cancellations/rejections counted separately. Student queries always constrain owner. Use SQLite backup mechanism for a live database; do not blindly copy a live WAL file. Test restart persistence and isolated migrations, concurrent last-copy confirmation, repeated requests, invalid quantity, price snapshots, role/ownership, and rollback.
