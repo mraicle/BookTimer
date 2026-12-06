@@ -1,6 +1,8 @@
 # BookTimer — database specification v1.0
 
-Planning contract, not a migration. Implement reviewed SQL in `database/schema.sql` during backend phase. SQLite, parameterized statements, versioned migrations; `PRAGMA foreign_keys=ON` for every connection; configure busy timeout and handle busy errors; use explicit transactions. Database file belongs in ignored local data directory, not public static root. Fresh database contains no books, orders or study plans. Securely provision the initial Owner explicitly, activate Providers through controlled staff invitations, and isolated test/demo fixtures only on request.
+The Phase 6A migration is `database/migrations/001_initial.sql`. It creates empty tables for users, books, study plans, orders and line items, order and inventory history, pickups, and notifications. SQLite `STRICT` tables enforce the approved types and relational constraints. The server applies migrations in order and records the application ID and schema version in SQLite. Each connection enables foreign keys and a bounded busy timeout. The persistent database lives in an ignored local data directory outside the public assets.
+
+The table contract below also includes later work. Phase 6B will design sessions and securely provision the first Owner. Staff invitation and activation records, the order idempotency contract, and configurable business bounds remain deferred. Use isolated fixtures for tests and demos.
 
 ## Tables
 All IDs INTEGER PRIMARY KEY unless specified. Text timestamps are server-generated UTC ISO 8601; date-only fields YYYY-MM-DD in Asia/Manila; convert pickup local date/time to UTC for storage and render in Asia/Manila. Required columns NOT NULL except explicitly optional. Monetary fields integer centavos, quantities integers, CHECK bounds. Foreign keys default RESTRICT; no cascade deletion of order/audit data. Normalize IDs/emails consistently, unique indexed values, no secrets in logs.

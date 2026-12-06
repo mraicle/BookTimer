@@ -1,0 +1,17 @@
+#pragma once
+
+namespace booktimer::assets {
+
+struct File {
+    const char* route;
+    const char* mime_type;
+    const char* body;
+};
+
+inline constexpr File files[] = {
+    {"/", "text/html; charset=utf-8", R"BOOKTIMER(@development_html@)BOOKTIMER"},
+    {"/assets/tokens.css", "text/css; charset=utf-8", R"BOOKTIMER(@tokens_css@)BOOKTIMER"},
+    {"/assets/components.css", "text/css; charset=utf-8", R"BOOKTIMER(@components_css@)BOOKTIMER"},
+    {"/assets/theme.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@theme_js@)BOOKTIMER"},
+};
+}

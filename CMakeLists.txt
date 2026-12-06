@@ -1,0 +1,71 @@
+cmake_minimum_required(VERSION 3.24)
+project(BookTimer LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(FetchContent)
+set(CROW_BUILD_EXAMPLES OFF)
+set(CROW_BUILD_TESTS OFF)
+set(CROW_ENABLE_SSL OFF)
+set(CROW_ENABLE_COMPRESSION OFF)
+set(CROW_USE_BOOST OFF)
+FetchContent_Declare(Crow
+    GIT_REPOSITORY https://github.com/CrowCpp/Crow.git
+    GIT_TAG v1.3.5
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(Crow)
+
+find_package(SQLite3 3.37 REQUIRED)
+if(TARGET SQLite3::SQLite3)
+    set(SQLITE_TARGET SQLite3::SQLite3)
+else()
+    set(SQLITE_TARGET SQLite::SQLite3)
+endif()
+
+# Compile only these reviewed files into the executable. HTTP requests never read the filesystem.
+function(read_booktimer_file variable file)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" content)
+    set("${variable}" "${content}" PARENT_SCOPE)
+endfunction()
+
+read_booktimer_file(initial_schema database/migrations/001_initial.sql)
+read_booktimer_file(development_html frontend/development.html)
+read_booktimer_file(tokens_css frontend/shared/tokens.css)
+read_booktimer_file(components_css frontend/shared/components.css)
+read_booktimer_file(theme_js frontend/shared/theme.js)
+configure_file(backend/database/migrations.hpp.in generated/migrations.hpp @ONLY)
+configure_file(backend/http/assets.hpp.in generated/assets.hpp @ONLY)
+
+add_library(booktimer_database backend/database/database.cpp backend/database/migrations.cpp)
+target_include_directories(booktimer_database PUBLIC backend PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(booktimer_database PUBLIC ${SQLITE_TARGET})
+
+add_executable(booktimer backend/main.cpp backend/config.cpp backend/http/routes.cpp)
+target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
+target_link_libraries(booktimer PRIVATE booktimer_database Crow::Crow)
+if(WIN32)
+    target_link_libraries(booktimer PRIVATE ws2_32 mswsock)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(booktimer_database_test tests/database_test.cpp)
+    target_link_libraries(booktimer_database_test PRIVATE booktimer_database)
+    add_test(NAME database_foundation COMMAND booktimer_database_test)
+
+    # Python is optional test tooling and is never used to run the application.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME server_foundation COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/server_test.py" "$<TARGET_FILE:booktimer>")
+        set_tests_properties(server_foundation PROPERTIES TIMEOUT 90)
+    else()
+        message(STATUS "Python interpreter unavailable. Skipping the HTTP integration test.")
+    endif()
+endif()

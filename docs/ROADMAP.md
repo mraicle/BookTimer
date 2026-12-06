@@ -11,7 +11,9 @@ Phase 0 complete: MSYS2 GCC, CMake, Ninja, Asio, SQLite and Crow v1.3.5 verified
 | 3 | Auth UI prototype | universal email sign-in and student-only registration; theme and validation states; mock behavior explicitly labeled |
 | 4 | Student UI prototype | empty catalog, dashboard, plans, catalog/checkout, history/details/cancellation and profile; both themes/device sizes |
 | 5 | Shared management UI prototype | dashboard, inventory, orders, pickups, student lookup, reports, and Owner-only staff access previews; explicit mock data and responsive controls |
-| 6 | C++ backend foundation and scheduler | root CMake app separate from setup-test, local static serving, SQLite schema/migrations, secure initial Owner provisioning, session/security, tested C++ scheduler, no placeholder auth |
+| 6A | C++ server and persistent database foundation | root CMake app separate from setup-test, allowlisted local static assets, health/readiness, empty SQLite schema and tested migrations and persistence |
+| 6B | Authentication foundation | approved password-hashing dependency, secure initial Owner provisioning, session/security and server-side role checks |
+| Later Phase 6 work | C++ scheduler | tested date and stock calculations, including the late-pickup rule, after scope approval |
 | 7 | Incremental integration | auth first; provider adds book -> student reads -> study plan -> quote/order -> confirmation/reservation -> pickup -> completion/cancellation; actual DB persistence and authorization; reports/notifications; plan and verify Owner-only Staff & Access Management and secure Provider activation; remove mock mode from actual app |
 | 8 | Testing and presentation | regression tests, mobile and desktop, light/dark/reduced motion, local restart persistence, security review, demo rehearsal and README; final student UI polish includes singular/plural day labels and compact mobile order filters, public deployment optional only after review |
 

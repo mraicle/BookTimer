@@ -1,0 +1,7 @@
+#pragma once
+
+namespace booktimer::migrations {
+inline constexpr char initial_schema[] = R"BOOKTIMER(
+@initial_schema@
+)BOOKTIMER";
+}

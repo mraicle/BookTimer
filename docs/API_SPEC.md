@@ -7,6 +7,8 @@ Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "paginat
 
 ## Routes
 
+Phase 6A serves a local development landing page at `/` and the diagnostics below. Auth and portal routes describe later integration. Diagnostics are local and public by design. Unknown application routes return a JSON `404`. Crow handles HTTP messages that fail protocol parsing before route dispatch.
+
 Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
 |---|---|---|
@@ -14,6 +16,7 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | GET /student/* | Student | Student views, server auth guard |
 | GET /provider/* | Management | Shared management views, server auth guard |
 | GET /api/health | Public local | Minimal health only, no sensitive environment |
+| GET /api/ready | Public local | Read-only verification of the persistent BookTimer schema. Returns readiness data or `503 DATABASE_UNAVAILABLE`. |
 | POST /api/auth/register | Public | studentId, fullName, course, yearLevel, section, email, password; forces the Student role and rejects client-supplied role or permissions |
 | POST /api/auth/login | Public | email, password; verifies credentials and active status, sets session cookie, and returns safe role/profile and a server-selected destination. Students go to the student portal, Providers and Owners to the shared management portal. |
 | GET /api/auth/me | Signed in | safe profile and role |

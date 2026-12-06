@@ -100,3 +100,42 @@ The preview starts without books, orders, or student records. Choose **Preview c
 - Report filters count active orders by placement date, completions by payment date, and cancellations or rejections by transition date. Popular books count collected copies. Inventory alerts use current stock. Confirm reporting date semantics with the Owner.
 - The API must enforce account status and role permissions, validate stock and price, and apply each reservation, release, payment, and order history update atomically. Staff endpoints still need an activation and invitation delivery contract, session revocation rules, and a transactional last-active-Owner check.
 - Confirm production cover storage and validation, inventory bounds, and how viable orders affect late-pickup warnings. Final student UI polish includes singular/plural day labels and compact mobile order filters.
+
+## Phase 6A application server
+
+Run these PowerShell commands from the repository root. The configuration below reuses the Crow `v1.3.5` checkout from Phase 0. Omit the `$crow` line and `-DFETCHCONTENT_SOURCE_DIR_CROW` argument if that checkout is absent. CMake then fetches the same tag from the official Crow repository.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+$crow = (Resolve-Path .\setup-test\build\_deps\crow-src).Path
+cmake -S . -B build -G Ninja `
+  -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe `
+  -DCMAKE_MAKE_PROGRAM=C:/msys64/ucrt64/bin/ninja.exe `
+  -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64 `
+  -DASIO_INCLUDE_DIR=C:/msys64/ucrt64/include `
+  -DCMAKE_BUILD_TYPE=Release `
+  "-DFETCHCONTENT_SOURCE_DIR_CROW=$crow"
+cmake --build build
+ctest --test-dir build --output-on-failure
+.\build\booktimer.exe
+```
+
+Use **Ctrl+C** in the server terminal to stop it. Run one server at a time on port 8080. To use a different loopback port or database, set `BOOKTIMER_PORT` or `BOOKTIMER_DB_PATH` in that PowerShell session before starting. Relative paths resolve from the starting directory. For example, `$env:BOOKTIMER_DB_PATH = 'build\review.sqlite3'` keeps a separate review database. Clear an override with `Remove-Item Env:BOOKTIMER_DB_PATH` or `Remove-Item Env:BOOKTIMER_PORT`.
+
+| Local address | Expected result |
+|---|---|
+| `http://127.0.0.1:8080/` | Development landing page |
+| `http://127.0.0.1:8080/api/health` | `200` with `{"data":{"status":"ok"}}` |
+| `http://127.0.0.1:8080/api/ready` | `200` with `{"data":{"status":"ready"}}`, or `503` if the database is unavailable |
+
+Use `curl.exe -i http://127.0.0.1:8080/api/ready` in a second terminal to see the HTTP headers and body. The server serves the landing page and three compiled shared assets. The frontend prototypes remain available through the local file paths documented above.
+
+The default database is `data/booktimer.sqlite3`. Startup creates the parent directory and applies ordered SQL migrations inside an immediate transaction. SQLite records the schema version so a restart skips committed migrations. Each connection enables foreign keys and waits up to three seconds on SQLite locks. WAL mode lets readers see the last committed state while another connection is writing. Prepared statements bind values separately from SQL, and C++ objects close their SQLite handles and roll back uncommitted transactions when they go out of scope.
+
+The C++ database checks and optional Python standard-library HTTP integration test use isolated databases under the CMake build directory. To maintain the existing browser regressions reproducibly, move their source into `tests/frontend/` in a dedicated follow-up, extract the shared Edge DevTools harness, and keep screenshots and browser profiles under ignored `frontend/build/`. Document the Python and Edge requirements alongside those tests.
+
+### Decisions for the next backend slices
+
+- Phase 6B should approve a pinned MSYS2 UCRT64 hashing dependency, hash parameters, and a secure local command to provision the initial Owner. [libsodium](https://doc.libsodium.org/password_hashing/default_phf) is the preferred option for Argon2id password hashes and [secure random bytes](https://doc.libsodium.org/generating_random_data) for sessions. The [standalone Argon2 reference package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-argon2) is an alternative for hashing and needs a separate session-token entropy source. Define session lifetime, cookie and CSRF behavior, rate limits, account normalization, and revocation before implementing auth.
+- The create-order API expects an idempotency key. The planning schema calls it optional. Decide the key's persistence, replay rules, and changed-quote response before the order service migration.
+- The pickup API says “active statuses.” The project rules allow scheduling edits during Confirmed, Preparing, and Ready for pickup. Confirm date cutoffs and missed-collection behavior separately. The reporting, cover storage, staff invitation, and scheduler decisions above remain open for their own slices.
