@@ -1,0 +1,54 @@
+        <section class="auth-content auth-registration" aria-labelledby="auth-title">
+            <h1 id="auth-title">Activate your Provider account</h1>
+            <p class="auth-intro">Use the email address and activation code from your invitation.</p>
+            <noscript><p class="field-error">Enable JavaScript to use this form.</p></noscript>
+            <form id="auth-form" data-mode="activate" novalidate method="post">
+                <fieldset class="auth-controls" id="auth-controls" disabled aria-label="Provider activation">
+                    <fieldset class="auth-group">
+                        <legend>Invitation details</legend>
+                        <div class="auth-fields">
+                            <div class="field">
+                                <label for="email">Invited email address<span aria-hidden="true" class="required-mark"></span></label>
+                                <input id="email" type="email" autocomplete="email" required aria-describedby="email-error" inputmode="email" autocapitalize="none" spellcheck="false">
+                                <p class="field-error" id="email-error" hidden></p>
+                            </div>
+                            <div class="field">
+                                <label for="secret">Activation code<span aria-hidden="true" class="required-mark"></span></label>
+                                <input id="secret" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="secret-error">
+                                <p class="field-error" id="secret-error" hidden></p>
+                            </div>
+                            <div class="field">
+                                <label for="full-name">Full name<span aria-hidden="true" class="required-mark"></span></label>
+                                <input id="full-name" type="text" autocomplete="name" required aria-describedby="full-name-error">
+                                <p class="field-error" id="full-name-error" hidden></p>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="auth-group">
+                        <legend>Set a password</legend>
+                        <p class="field-help group-help" id="password-rule">Use 15 to 256 characters. Spaces and Unicode are allowed.</p>
+                        <div class="auth-fields">
+                            <div class="field">
+                                <label for="password">Password<span aria-hidden="true" class="required-mark"></span></label>
+                                <div class="password-field">
+                                    <input id="password" type="password" autocomplete="new-password" required aria-describedby="password-rule password-error" minlength="15">
+                                    <button class="button password-toggle" type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+                                </div>
+                                <p class="field-error" id="password-error" hidden></p>
+                            </div>
+                            <div class="field">
+                                <label for="confirm-password">Confirm password<span aria-hidden="true" class="required-mark"></span></label>
+                                <div class="password-field">
+                                    <input id="confirm-password" type="password" autocomplete="new-password" required aria-describedby="confirm-password-error">
+                                    <button class="button password-toggle" type="button" data-password-toggle="confirm-password" aria-label="Show confirm password">Show</button>
+                                </div>
+                                <p class="field-error" id="confirm-password-error" hidden></p>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <button class="button button-primary submit-button" type="submit"><span class="spinner" aria-hidden="true" hidden></span><span data-submit-label>Activate account</span></button>
+                </fieldset>
+            </form>
+            <div class="auth-status" id="auth-status" role="status" aria-atomic="true"></div>
+            <p class="auth-link"><a href="/login">Back to sign in</a></p>
+        </section>

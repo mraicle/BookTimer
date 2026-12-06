@@ -39,10 +39,37 @@ read_booktimer_file(initial_schema database/migrations/001_initial.sql)
 read_booktimer_file(auth_schema database/migrations/002_auth.sql)
 read_booktimer_file(orders_schema database/migrations/003_orders.sql)
 read_booktimer_file(management_schema database/migrations/004_management.sql)
-read_booktimer_file(development_html frontend/development.html)
 read_booktimer_file(tokens_css frontend/shared/tokens.css)
 read_booktimer_file(components_css frontend/shared/components.css)
+read_booktimer_file(layout_css frontend/shared/layout.css)
+read_booktimer_file(book_illustration_css frontend/shared/book-illustration.css)
+read_booktimer_file(auth_css frontend/auth/auth.css)
 read_booktimer_file(theme_js frontend/shared/theme.js)
+read_booktimer_file(components_js frontend/shared/components.js)
+read_booktimer_file(api_js frontend/live/api.js)
+read_booktimer_file(live_auth_js frontend/live/auth.js)
+read_booktimer_file(portal_js frontend/live/portal.js)
+read_booktimer_file(portal_css frontend/live/portal.css)
+
+function(booktimer_auth_page output mode page_title)
+    read_booktimer_file(auth_content "frontend/live/${mode}-form.html")
+    set(path "${CMAKE_CURRENT_BINARY_DIR}/generated/live-${mode}.html")
+    configure_file(frontend/live/auth.html.in "${path}" @ONLY)
+    file(READ "${path}" html)
+    set("${output}" "${html}" PARENT_SCOPE)
+endfunction()
+booktimer_auth_page(login_html login "Sign in")
+booktimer_auth_page(register_html register "Student registration")
+booktimer_auth_page(activate_html activate "Activate Provider account")
+
+function(booktimer_portal_page output portal_role portal_label)
+    set(path "${CMAKE_CURRENT_BINARY_DIR}/generated/live-${portal_role}.html")
+    configure_file(frontend/live/portal.html.in "${path}" @ONLY)
+    file(READ "${path}" html)
+    set("${output}" "${html}" PARENT_SCOPE)
+endfunction()
+booktimer_portal_page(student_html student "Student portal")
+booktimer_portal_page(provider_html management "Management portal")
 configure_file(backend/database/migrations.hpp.in generated/migrations.hpp @ONLY)
 configure_file(backend/http/assets.hpp.in generated/assets.hpp @ONLY)
 
@@ -62,7 +89,7 @@ target_compile_features(booktimer_scheduler PUBLIC cxx_std_20)
 
 add_executable(booktimer backend/main.cpp backend/config.cpp backend/auth/provision.cpp
     backend/catalog/books.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
-    backend/http/request_support.cpp backend/http/catalog_routes.cpp backend/http/study_plan_routes.cpp
+    backend/http/request_support.cpp backend/http/page_routes.cpp backend/http/catalog_routes.cpp backend/http/study_plan_routes.cpp
     backend/scheduler/study_plans.cpp backend/orders/orders.cpp backend/orders/pickups.cpp backend/http/order_routes.cpp
     backend/auth/staff.cpp backend/management/management.cpp backend/http/service_support.cpp
     backend/http/staff_routes.cpp backend/http/notification_routes.cpp backend/http/management_routes.cpp)

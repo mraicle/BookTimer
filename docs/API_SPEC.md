@@ -7,14 +7,15 @@ Success: `{ "data": ... }` (or 204 for no body); list `{ "data": [...], "paginat
 
 ## Routes
 
-The local server serves diagnostics, account and catalog APIs, and the study-plan, order and pickup APIs. Browser sign-in and full portal integration follow in Phase 7. Diagnostics are local and public by design. Unknown application routes return a JSON `404`.
+The local server serves the Phase 7A authentication pages and protected portal entry pages alongside the existing APIs. Diagnostics are local and public by design. Unknown application routes return a JSON `404`.
 
 Management access below means an active Provider or Owner. Capitalized Owner refers to the staff role. Resource ownership means the signed-in user owns the specified record.
 | Method/path | Access | Behavior |
 |---|---|---|
-| GET /, /login, /register | Public | Auth UI / route signed-in users to correct portal |
-| GET /student/* | Student | Student views, server auth guard |
-| GET /provider/* | Management | Shared management views, server auth guard |
+| GET / | Public | Redirect to sign-in or the signed-in account's portal |
+| GET /login, /register, /activate | Public | Sign-in, Student registration, or invited Provider activation. Signed-in accounts go to their portal. |
+| GET /student/ | Student | Student portal entry with server-side access check |
+| GET /provider/ | Management | Shared Provider and Owner portal entry with server-side access check |
 | GET /api/health | Public local | Minimal health only, no sensitive environment |
 | GET /api/ready | Public local | Read-only verification of the persistent BookTimer schema. Returns readiness data or `503 DATABASE_UNAVAILABLE`. |
 | POST /api/auth/register | Public | studentId, fullName, course, yearLevel, section, email, password; forces the Student role and rejects client-supplied role or permissions |
@@ -70,9 +71,16 @@ Optional later: actual cover upload, restock subscriptions, announcements, accou
 - Login returns `200 {"data":{"account":{...},"destination":"/student/","csrfToken":"..."}}` and sets the HttpOnly session cookie. Provider and Owner destinations are `/provider/`. Unknown, disabled, and incorrect credentials share `401 INVALID_CREDENTIALS`. `GET /api/auth/me` returns the same data shape for a valid session without rotating its cookie. `csrfToken` is request protection and must be kept in page memory. The session bearer token is delivered only by cookie.
 - The account fields are `id`, `role`, `fullName`, `email`, and `appearance`. Student responses also include `studentId`, `course`, `yearLevel`, and `section`. `PATCH /api/profile` returns `data.account`. Students can change name, course, year, and section. Providers and Owners can change their display name. Email, student ID, role, and account status are read-only.
 - Cookie-authenticated writes require the session's `X-CSRF-Token` header. `GET` and `PATCH /api/profile/appearance` return `data.appearance`. Logout accepts an empty body. Logout and password change return `204` and clear the cookie. Password change requires the current password and revokes every session for that account.
-- `GET /student/`, `/provider/`, and `/provider/staff/` return `data.access` for Student, management, and Owner access respectively. They verify the role and active account on the server. The staff access check performs no staff operation. Unauthenticated requests return `401`; disallowed roles or failed origin/CSRF checks return `403`.
+- The JSON access checks at `GET /student/`, `/provider/`, and `/provider/staff/` return `data.access` for Student, management, and Owner access respectively. They verify role and account status on the server. Unauthenticated JSON requests return `401`. Disallowed roles or failed origin/CSRF checks return `403`.
 - For JSON endpoints, malformed input returns `400`, oversized bodies `413`, unsupported content types `415`, invalid fields `422`, and throttling `429` with `Retry-After`. Text limits are 120 characters for name and course, 64 for student ID and section, and 32 for year level. Trim outer ASCII spaces from profile strings. Use email addresses with ASCII local parts and DNS-style domain labels, trim surrounding ASCII spaces, and lowercase ASCII letters. Quoted local parts and internationalized email local parts are deferred. Preserve student ID case and reject `@`, with no institution-specific format or domain requirement.
 - Password policy uses 15–256 Unicode scalar values and at most 1,024 UTF-8 bytes. Spaces are allowed, control characters are rejected, and passwords are neither normalized nor truncated.
+
+## Phase 7A browser authentication
+
+- Browser requests for `/student/` and `/provider/` include `text/html` in `Accept`. These requests receive the authorized page, `303` to `/login` for a missing, expired or revoked session, or an HTML `403` for an active account with the wrong role. The response varies by `Accept`. Existing JSON access checks remain available. `/provider/staff/` is a JSON access check only.
+- The browser forms use the same JSON contracts. The activation body contains `email`, `secret`, `fullName` and `password`. Registration and activation return `201` and direct the user back to sign-in. Login uses the server's portal destination. An expired or revoked session returns `401 AUTH_REQUIRED` on authenticated API calls and the browser moves to `/login`.
+- The browser recovers the CSRF value through `GET /api/auth/me` after a reload and keeps it in memory. After a `CSRF_REJECTED` response it refreshes the session and retries the rejected write once. Sign-out revokes the current cookie through `POST /api/auth/logout`. Appearance changes in a portal save through `PATCH /api/profile/appearance`.
+- Crow embeds the approved pages and their named stylesheets and scripts. This allowlist does not include the development landing page, prototype controls, repository files or database files.
 
 ## Phase 6C catalog API
 

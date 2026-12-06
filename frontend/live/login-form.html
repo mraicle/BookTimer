@@ -1,0 +1,30 @@
+        <section class="auth-content" aria-labelledby="auth-title">
+            <h1 id="auth-title">Welcome back</h1>
+            <p class="auth-intro">Sign in to BookTimer with your email address.</p>
+            <noscript><p class="field-error">Enable JavaScript to use this form.</p></noscript>
+            <form id="auth-form" data-mode="login" novalidate method="post">
+                <fieldset class="auth-controls" id="auth-controls" disabled aria-label="Sign-in details">
+                    <div class="field">
+                        <label for="email">Email address<span aria-hidden="true" class="required-mark"></span></label>
+                        <input id="email" type="email" autocomplete="username" required aria-describedby="email-error" inputmode="email" autocapitalize="none" spellcheck="false">
+                        <p class="field-error" id="email-error" hidden></p>
+                    </div>
+                    <div class="field">
+                        <label for="password">Password<span aria-hidden="true" class="required-mark"></span></label>
+                        <div class="password-field">
+                            <input id="password" type="password" autocomplete="current-password" required aria-describedby="password-error">
+                            <button class="button password-toggle" type="button" data-password-toggle="password" aria-label="Show password">Show</button>
+                        </div>
+                        <p class="field-error" id="password-error" hidden></p>
+                    </div>
+                    <button class="button button-primary submit-button" type="submit"><span class="spinner" aria-hidden="true" hidden></span><span data-submit-label>Sign in</span></button>
+                </fieldset>
+            </form>
+            <div class="auth-status" id="auth-status" role="status" aria-atomic="true"></div>
+            <p class="auth-link">New to BookTimer? <a href="/register">Create a student account</a></p>
+            <p class="auth-link">Invited to join as a Provider? <a href="/activate">Activate your account</a></p>
+            <details class="recovery">
+                <summary>Forgot your password?</summary>
+                <p>Password recovery is unavailable in this local release.</p>
+            </details>
+        </section>

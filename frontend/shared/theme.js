@@ -24,9 +24,11 @@
         const label = preference[0].toUpperCase() + preference.slice(1);
         controls.forEach((control) => {
             const trigger = control.querySelector("[data-disclosure-trigger]");
-            control.querySelector("[data-theme-label]").textContent = label;
-            control.querySelector("[data-theme-icon]").textContent = icons[preference];
-            trigger.setAttribute("aria-label", `Appearance: ${label}`);
+            const themeLabel = control.querySelector("[data-theme-label]");
+            const icon = control.querySelector("[data-theme-icon]");
+            if (themeLabel) themeLabel.textContent = label;
+            if (icon) icon.textContent = icons[preference];
+            if (trigger) trigger.setAttribute("aria-label", `Appearance: ${label}`);
             control.querySelectorAll('input[type="radio"]').forEach((option) => {
                 option.checked = option.value === preference;
             });

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>BookTimer · @portal_label@</title>
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/tokens.css">
+    <link rel="stylesheet" href="/assets/components.css">
+    <link rel="stylesheet" href="/assets/layout.css">
+    <link rel="stylesheet" href="/assets/portal.css">
+    <script src="/assets/components.js" defer></script>
+    <script src="/assets/api.js" defer></script>
+    <script src="/assets/portal.js" defer></script>
+</head>
+<body data-portal="@portal_role@">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <a class="wordmark" href="/"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+            <nav class="section-nav" aria-label="@portal_label@ navigation">
+                <a href="#main" aria-current="page"><span aria-hidden="true">⌂</span>Overview</a>
+            </nav>
+            <p class="sidebar-caption"><span class="book-mark" aria-hidden="true"></span>@portal_label@</p>
+        </aside>
+        <div class="app-content">
+            <header class="topbar">
+                <div class="topbar-start">
+                    <a class="wordmark compact-brand" href="/"><span class="book-mark" aria-hidden="true"></span>BookTimer</a>
+                    <span class="topbar-title">@portal_label@ <span aria-hidden="true">/</span><strong>Overview</strong></span>
+                </div>
+                <div class="topbar-actions" id="account-actions" hidden>
+                    <div class="disclosure" data-disclosure>
+                        <button class="button button-icon avatar" type="button" aria-expanded="false" aria-controls="account-menu" data-disclosure-trigger aria-label="Profile menu"><span id="account-initials" aria-hidden="true"></span></button>
+                        <div class="disclosure-panel profile-panel" id="account-menu" hidden>
+                            <p><strong id="account-menu-name"></strong><small id="account-role"></small></p>
+                            <button type="button" data-dialog-open="appearance-dialog">Appearance</button>
+                            <button type="button" id="sign-out">Sign out</button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <main id="main" class="portal-page" tabindex="-1">
+                <noscript><p>Enable JavaScript to view your signed-in account and sign out.</p></noscript>
+                <p id="portal-status" class="portal-status" role="status" aria-atomic="true">Checking your session…</p>
+                <section id="account-content" hidden aria-labelledby="account-greeting">
+                    <h1 id="account-greeting"></h1>
+                    <p class="portal-intro">You’re signed in to BookTimer.</p>
+                    <section class="card portal-card" aria-labelledby="portal-features">
+                        <h2 id="portal-features">Coming to the @portal_label@</h2>
+                        <p id="portal-availability"></p>
+                    </section>
+                </section>
+            </main>
+        </div>
+    </div>
+    <dialog class="dialog" id="appearance-dialog" aria-labelledby="appearance-title">
+        <div class="dialog-heading">
+            <h2 id="appearance-title">Appearance</h2>
+            <button class="button button-icon" type="button" data-dialog-close aria-label="Close appearance" autofocus>×</button>
+        </div>
+        <div data-theme-control>
+            <fieldset class="choice-list" id="portal-theme">
+                <legend>Choose an appearance</legend>
+                <label><input type="radio" name="appearance" value="light" checked> Light</label>
+                <label><input type="radio" name="appearance" value="dark"> Dark</label>
+                <label><input type="radio" name="appearance" value="system"> System</label>
+            </fieldset>
+        </div>
+    </dialog>
+</body>
+</html>

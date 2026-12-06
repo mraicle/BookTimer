@@ -9,9 +9,22 @@ struct File {
 };
 
 inline constexpr File files[] = {
-    {"/", "text/html; charset=utf-8", R"BOOKTIMER(@development_html@)BOOKTIMER"},
     {"/assets/tokens.css", "text/css; charset=utf-8", R"BOOKTIMER(@tokens_css@)BOOKTIMER"},
     {"/assets/components.css", "text/css; charset=utf-8", R"BOOKTIMER(@components_css@)BOOKTIMER"},
+    {"/assets/layout.css", "text/css; charset=utf-8", R"BOOKTIMER(@layout_css@)BOOKTIMER"},
+    {"/assets/book-illustration.css", "text/css; charset=utf-8", R"BOOKTIMER(@book_illustration_css@)BOOKTIMER"},
+    {"/assets/auth.css", "text/css; charset=utf-8", R"BOOKTIMER(@auth_css@)BOOKTIMER"},
+    {"/assets/portal.css", "text/css; charset=utf-8", R"BOOKTIMER(@portal_css@)BOOKTIMER"},
     {"/assets/theme.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@theme_js@)BOOKTIMER"},
+    {"/assets/components.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@components_js@)BOOKTIMER"},
+    {"/assets/api.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@api_js@)BOOKTIMER"},
+    {"/assets/live-auth.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@live_auth_js@)BOOKTIMER"},
+    {"/assets/portal.js", "text/javascript; charset=utf-8", R"BOOKTIMER(@portal_js@)BOOKTIMER"},
 };
+
+inline constexpr char login_page[] = R"BOOKTIMER(@login_html@)BOOKTIMER";
+inline constexpr char register_page[] = R"BOOKTIMER(@register_html@)BOOKTIMER";
+inline constexpr char activate_page[] = R"BOOKTIMER(@activate_html@)BOOKTIMER";
+inline constexpr char student_page[] = R"BOOKTIMER(@student_html@)BOOKTIMER";
+inline constexpr char provider_page[] = R"BOOKTIMER(@provider_html@)BOOKTIMER";
 }

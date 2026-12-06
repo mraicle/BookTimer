@@ -6,6 +6,7 @@
 #include "http/catalog_routes.hpp"
 #include "http/management_routes.hpp"
 #include "http/order_routes.hpp"
+#include "http/page_routes.hpp"
 #include "http/responses.hpp"
 #include "http/study_plan_routes.hpp"
 #include "http/staff_routes.hpp"
@@ -63,6 +64,7 @@ void run_http_server(const Config& config) {
     });
 
     add_auth_routes(app, config);
+    add_page_routes(app, config);
     add_catalog_routes(app, config);
     add_study_plan_routes(app, config);
     add_order_routes(app, config);

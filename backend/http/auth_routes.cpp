@@ -271,8 +271,6 @@ void add_auth_routes(crow::SimpleApp& app, const Config& config) {
             return success(wvalue{{"access", name}});
         }));
     };
-    portal("/student/", auth::Access::student, "student");
-    portal("/provider/", auth::Access::management, "management");
     portal("/provider/staff/", auth::Access::owner, "owner");
 }
 

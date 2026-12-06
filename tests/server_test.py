@@ -109,9 +109,11 @@ def main():
             assert_empty(path)
             assert json_status(port, "/api/health", 200) == {"data": {"status": "ok"}}
             assert json_status(port, "/api/ready", 200) == {"data": {"status": "ready"}}
-            landing_code, landing_headers, landing = request(port, "/")
-            assert landing_code == 200 and b"Local development server" in landing and b'/assets/tokens.css' in landing
-            assert "frame-ancestors 'none'" in landing_headers["Content-Security-Policy"]
+            landing_code, landing_headers, _ = request(port, "/")
+            assert landing_code == 303 and landing_headers["Location"] == "/login"
+            login_status, login_headers, login_page = request(port, "/login")
+            assert login_status == 200 and b"Welcome back" in login_page and b'/assets/tokens.css' in login_page
+            assert "frame-ancestors 'none'" in login_headers["Content-Security-Policy"]
             for asset, mime in (("tokens.css", "text/css"), ("components.css", "text/css"), ("theme.js", "text/javascript")):
                 code, headers, body = request(port, f"/assets/{asset}")
                 assert code == 200 and headers["Content-Type"].startswith(mime) and body, asset

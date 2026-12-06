@@ -124,11 +124,11 @@ Use **Ctrl+C** in the server terminal to stop it. Run one server at a time on po
 
 | Local address | Expected result |
 |---|---|
-| `http://127.0.0.1:8080/` | Development landing page |
+| `http://127.0.0.1:8080/` | Redirect to sign-in or the current account's portal |
 | `http://127.0.0.1:8080/api/health` | `200` with `{"data":{"status":"ok"}}` |
 | `http://127.0.0.1:8080/api/ready` | `200` with `{"data":{"status":"ready"}}`, or `503` if the database is unavailable |
 
-Use `curl.exe -i http://127.0.0.1:8080/api/ready` in a second terminal to see the HTTP headers and body. The server serves the landing page and three compiled shared assets. The frontend prototypes remain available through the local file paths documented above.
+Use `curl.exe -i http://127.0.0.1:8080/api/ready` in a second terminal to see the HTTP headers and body. The server serves the [live Phase 7A pages](#phase-7a-live-authentication) and their compiled assets. Open the prototypes separately through the local file paths documented above.
 
 The default database is `data/booktimer.sqlite3`. Startup creates the parent directory and applies ordered SQL migrations inside an immediate transaction. SQLite records the schema version so a restart skips committed migrations. Each connection enables foreign keys and waits up to three seconds on SQLite locks. WAL mode lets readers see the last committed state while another connection is writing. Prepared statements bind values separately from SQL, and C++ objects close their SQLite handles and roll back uncommitted transactions when they go out of scope.
 
@@ -160,8 +160,8 @@ For a fresh build directory, use the full Phase 6A configure command above. The 
 Verify which database you intend to provision. Use `data/booktimer.sqlite3` from the repository root, or set `BOOKTIMER_DB_PATH` for that terminal. To rehearse, use a new isolated path under `build/`.
 
 ```powershell
-.uild\booktimer.exe provision-owner
-.uild\booktimer.exe
+.\build\booktimer.exe provision-owner
+.\build\booktimer.exe
 ```
 
 Enter the Owner email and display name at the prompts. Enter and confirm the password in the two hidden prompts. The command requires a local interactive console and rejects a second initial Owner. The account and provisioning audit entry commit together. Use the same database path when starting the application.
@@ -426,3 +426,29 @@ $activated.data.account.role
 Expect role `provider`, an `ACCEPTED` invitation and zero realized sales in a fresh review database. Sign in as the Provider separately to check the activation notice via `GET /api/notifications`. Use the Owner's audit list to see the issue and acceptance. The [Phase 6F API contract](docs/API_SPEC.md#phase-6f-management-services) includes the disable, restore, revoke, directory, report and notification endpoints. Sign out and stop the server with **Ctrl+C**. The review data is under `build/`.
 
 Invitees enter the exact invited email and the secret in the activation body. Share one-time secrets privately. Keep them out of URLs, shell transcripts, shared messages and saved browser storage. The default invitation lifetime is 24 hours. To choose a different lifetime for a review, set `BOOKTIMER_INVITATION_HOURS` to an integer from 1 through 168 in the server's PowerShell window before starting it. This applies to newly issued invitations.
+
+## Phase 7A live authentication
+
+Use the existing MSYS2 and Ninja configuration. For a fresh build directory, use the [full configure command](#phase-6a-application-server). Run these commands from the repository root in a local PowerShell console. They provision a fictional Owner and start the server on port 8081 using a new review database under `build/`.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+cmake --build build --parallel 2
+$env:BOOKTIMER_DB_PATH = Join-Path (Resolve-Path .\build) ('auth-review-' + [guid]::NewGuid().ToString('n') + '.sqlite3')
+$env:BOOKTIMER_PORT = '8081'
+.\build\booktimer.exe provision-owner
+.\build\booktimer.exe
+```
+
+1. Open `http://127.0.0.1:8081/` in a private browser window. Register a fictional Student and sign in. Reload `/student/` to check that the current session survives. Visit `/provider/` to check that it is denied.
+2. Use **Sign out** in the profile menu. Reopen `/student/` to check that the server returns you to sign-in. Sign in with the fictional Owner from the console and check that `/provider/` opens.
+3. For a Provider activation review, issue a fictional invitation through the existing [Owner invitation API](docs/API_SPEC.md#phase-6f-management-services). With the invited email and privately handed-off code, open `/activate` while signed out. Enter the code in the activation form and sign in after activation. The browser should open `/provider/`. Keep the code out of URLs and terminal output.
+4. Review Light, Dark and System from the appearance controls. Close the private window and stop the server with **Ctrl+C**. The manual review database path is the value of `BOOKTIMER_DB_PATH` in that terminal.
+
+For an isolated, repeatable review with automatic cleanup, stop any manual review server on port 8081 first. Python and Microsoft Edge run the real browser flow, including Owner provisioning and invitation handoff in memory. The optional screenshot flag saves blank forms in the ignored output directory. The browser test removes its temporary database and profile when it exits.
+
+```powershell
+python -B tests/frontend/check_live_auth.py .\build\booktimer.exe --screenshots frontend/build/live-auth
+```
+
+The portal entries show the signed-in account, appearance and sign-out controls. Catalog, study plans, checkout, staff-management screens and other business workflows are integrated in later phases. Account recovery is still deferred.

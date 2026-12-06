@@ -1,0 +1,10 @@
+.portal-page {
+    inline-size: min(100%, 68rem);
+    margin-inline: auto;
+    padding: clamp(1rem, 4vw, 2rem);
+}
+
+.portal-intro { margin-block: var(--space-1) var(--space-5); color: var(--muted); }
+.portal-card { max-inline-size: 38rem; }
+.portal-card p { margin-block-start: var(--space-2); color: var(--muted); }
+.portal-status:not(:empty) { margin-block-end: var(--space-3); }
