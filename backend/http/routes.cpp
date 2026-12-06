@@ -4,6 +4,7 @@
 #include "database/database.hpp"
 #include "http/auth_routes.hpp"
 #include "http/catalog_routes.hpp"
+#include "http/order_routes.hpp"
 #include "http/responses.hpp"
 #include "http/study_plan_routes.hpp"
 
@@ -62,13 +63,15 @@ void run_http_server(const Config& config) {
     add_auth_routes(app, config);
     add_catalog_routes(app, config);
     add_study_plan_routes(app, config);
+    add_order_routes(app, config);
 
     CROW_CATCHALL_ROUTE(app)([](const crow::request& request, crow::response& response) {
         if (response.code == 405) {
             response = error(405, "METHOD_NOT_ALLOWED", "This method is not supported for the resource.");
             const auto catalog_methods = catalog_allowed_methods(request.url);
             const auto plan_methods = study_plan_allowed_methods(request.url);
-            const auto methods = catalog_methods ? catalog_methods : plan_methods;
+            const auto order_methods = order_allowed_methods(request.url);
+            const auto methods = catalog_methods ? catalog_methods : plan_methods ? plan_methods : order_methods;
             response.set_header("Allow", methods ? methods : allowed_methods(request.url));
         } else {
             response = error(404, "NOT_FOUND", "The resource was not found.");

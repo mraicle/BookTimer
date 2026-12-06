@@ -11,6 +11,7 @@ namespace booktimer::scheduler {
 
 using Date = std::chrono::sys_days;
 inline constexpr std::int64_t max_academic_days = 10'000;
+inline constexpr std::chrono::hours manila_utc_offset{8};
 
 std::optional<Date> parse_date(std::string_view text);
 std::string format_date(Date date);

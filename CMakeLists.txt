@@ -37,6 +37,7 @@ endfunction()
 
 read_booktimer_file(initial_schema database/migrations/001_initial.sql)
 read_booktimer_file(auth_schema database/migrations/002_auth.sql)
+read_booktimer_file(orders_schema database/migrations/003_orders.sql)
 read_booktimer_file(development_html frontend/development.html)
 read_booktimer_file(tokens_css frontend/shared/tokens.css)
 read_booktimer_file(components_css frontend/shared/components.css)
@@ -58,7 +59,7 @@ target_compile_features(booktimer_scheduler PUBLIC cxx_std_20)
 add_executable(booktimer backend/main.cpp backend/config.cpp backend/auth/provision.cpp
     backend/catalog/books.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
     backend/http/request_support.cpp backend/http/catalog_routes.cpp backend/http/study_plan_routes.cpp
-    backend/scheduler/study_plans.cpp)
+    backend/scheduler/study_plans.cpp backend/orders/orders.cpp backend/orders/pickups.cpp backend/http/order_routes.cpp)
 target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
 target_link_libraries(booktimer PRIVATE booktimer_auth booktimer_scheduler Crow::Crow)
@@ -90,7 +91,9 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/catalog_api_test.py" "$<TARGET_FILE:booktimer>")
         add_test(NAME study_plan_api COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/study_plan_api_test.py" "$<TARGET_FILE:booktimer>")
-        set_tests_properties(authentication_security authentication_api catalog_api study_plan_api PROPERTIES TIMEOUT 90)
+        add_test(NAME order_api COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/order_api_test.py" "$<TARGET_FILE:booktimer>")
+        set_tests_properties(authentication_security authentication_api catalog_api study_plan_api order_api PROPERTIES TIMEOUT 90)
     else()
         message(STATUS "Python interpreter unavailable. Skipping the HTTP integration test.")
     endif()

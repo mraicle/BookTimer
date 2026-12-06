@@ -97,7 +97,7 @@ def main():
             db.commit()
 
         with server(path, port, workdir, logs=logs):
-            assert sql("PRAGMA user_version") == [(2,)]
+            assert sql("PRAGMA user_version") == [(3,)]
             assert sql("SELECT title FROM books") == [("Phase 6A fixture",)]
             assert sql("SELECT count(*) FROM users") == [(0,)]
             call("/api/auth/me", 401)

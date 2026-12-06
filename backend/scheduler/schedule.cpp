@@ -42,7 +42,7 @@ std::string format_date(Date date) {
 
 Date manila_date(system_clock::time_point instant) {
     // Manila currently uses UTC+08:00 year-round. This converts current instants, not historical timezone rules.
-    return floor<days>(floor<hours>(instant) + hours{8});
+    return floor<days>(floor<hours>(instant) + manila_utc_offset);
 }
 
 std::optional<Recommendation> calculate(const Inputs& input) {

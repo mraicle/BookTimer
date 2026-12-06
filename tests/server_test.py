@@ -18,6 +18,7 @@ EXECUTABLE = Path(sys.argv[1]).resolve()
 TABLES = {
     "users", "books", "study_plans", "orders", "order_items", "order_history",
     "pickups", "inventory_history", "notifications", "sessions", "security_audit",
+    "order_submissions", "order_payments", "pickup_revisions",
 }
 
 
@@ -84,7 +85,7 @@ def assert_empty(path):
         tables = {row[0] for row in database.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
         assert tables == TABLES, tables
         assert all(database.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,) for table in TABLES)
-        assert database.execute("PRAGMA user_version").fetchone() == (2,)
+        assert database.execute("PRAGMA user_version").fetchone() == (3,)
         assert database.execute("PRAGMA journal_mode").fetchone() == ("wal",)
 
 
@@ -136,7 +137,7 @@ def main():
         with server(path, port, workdir):
             with closing(sqlite3.connect(path)) as database:
                 assert database.execute("SELECT title, price_centavos FROM books").fetchall() == [("Restart fixture", 4321)]
-                assert database.execute("PRAGMA user_version").fetchone() == (2,)
+                assert database.execute("PRAGMA user_version").fetchone() == (3,)
                 database.execute("DROP TABLE pickups")
             assert json_status(port, "/api/ready", 503)["error"]["code"] == "DATABASE_UNAVAILABLE"
             assert json_status(port, "/api/health", 200)["data"]["status"] == "ok"

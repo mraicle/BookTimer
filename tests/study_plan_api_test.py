@@ -82,7 +82,8 @@ def check_plan(test, book, staff, student, student_id, other, other_id):
     assert headers["Location"] == path and saved["deadlineDate"] == deadline.isoformat()
     assert saved["confirmedExtensionDays"] == 0 and saved["extensionNote"] is None
     assert saved["book"]["title"] == book["title"] and saved["book"]["available"] == 7
-    assert saved["recommendation"]["action"] == "BUY_BY" and saved["recommendation"]["fulfillment"] is None
+    assert saved["recommendation"]["action"] == "BUY_BY"
+    assert not saved["recommendation"]["fulfillment"]["hasReservedOrder"]
     assert saved["recommendation"]["latestBuy"] == (deadline - timedelta(days=5)).isoformat()
     assert assert_reference_date(test, rec_path, student)["action"] == "BUY_BY"
     assert plan(test, rec_path + "?referenceDate=1900-01-01", student)["referenceDate"] != "1900-01-01"
@@ -178,7 +179,7 @@ def main():
             print("Study plan validation, ownership, editing, rollback, current inventory and archive handling passed")
         with server(database, port, workdir):
             assert test.sql("SELECT * FROM study_plans ORDER BY id") == saved_inputs
-            assert test.sql("PRAGMA user_version") == [(2,)]
+            assert test.sql("PRAGMA user_version") == [(3,)]
             assert assert_reference_date(test, path + "/recommendation", student)["action"] == "BUY_BY"
             remove_plan(test, path, student)
             error(test, path, 404, "NOT_FOUND", session=student)

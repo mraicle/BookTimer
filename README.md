@@ -284,7 +284,7 @@ ctest --test-dir build --output-on-failure -R '^(scheduling_engine|study_plan_ap
 
 For example, March 15, 2027 plus two confirmed days gives March 17. Subtract five study days to get March 12 as the latest buy date. With a reference date of March 8, the result is four days of slack. If three copies are available, the action is `BUY_BY`. If zero copies are available and restock is estimated on March 12, the result is `WAIT_FOR_RESTOCK` with `RESTOCK_ESTIMATE`. [`tests/scheduler_test.cpp`](tests/scheduler_test.cpp) checks these boundaries and the remaining recommendation branches.
 
-The C++ pickup evaluator distinguishes pending orders, reservations and completed orders. It flags the earliest current scheduled reservation as late only when its Manila date is after the latest buy date. A missing or past schedule leaves its reservation's pickup timing unknown. Phase 6E supplies the live order and pickup data.
+The C++ pickup evaluator distinguishes pending orders, reservations and completed orders. It flags the earliest current scheduled reservation as late only when its Manila date is after the latest buy date. A missing or past schedule leaves its reservation's pickup timing unknown. Phase 6E feeds it live order and pickup records and exposes each case in the study-plan response.
 
 ### Rehearse a study plan on loopback
 
@@ -327,3 +327,63 @@ Remove-Variable login, writeHeaders, planSession
 ```
 
 Expect zero plans after removal. The review book remains in the review catalog. See the [study-plan API contract](docs/API_SPEC.md#phase-6d-study-plan-api) for response fields and authorization rules.
+
+## Phase 6E order, pickup and payment verification
+
+Run the existing [configure and build steps](#phase-6c-catalog-and-inventory). The Phase 6E migration adds submission keys, payment records and pickup revisions. For a live database you intend to migrate later, take a SQLite backup before starting the new executable. The order integration suite uses temporary databases, starts its own loopback server, and includes a schema version 2 migration rehearsal.
+
+```powershell
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure -R '^order_api$'
+```
+
+### Trace a three-title order
+
+[`quote_order` and `submit_order`](backend/orders/orders.cpp) calculate the payable total and save the accepted prices as snapshots. In the integration test, the Student orders one Algebra at 35,001 centavos, two Biology at 1,251 each, and one Civics at 999. The server calculates 35,001 + 2,502 + 999 = **38,502 centavos**. The initial stock counts are 6, 4, and 4, with zero reservations. Submission leaves all those counts in place.
+
+When a Provider confirms, [`transition_order` calls `apply_inventory`](backend/orders/orders.cpp) and checks each title inside the same immediate SQLite transaction. The reserved counts become 1, 2, and 1, with physical counts still 6, 4, and 4. Another writer waits for the transaction to finish and then sees the new availability. If a title runs short or an audit entry fails, rollback undoes every line of the confirmation.
+
+After pickup assignment and readiness, the same transition function completes the order. Physical stock falls to 5, 2, and 3. The reservations return to zero, the payment row records 38,502 centavos, and the outstanding amount becomes zero. A stale completion request fails its expected-status check before stock can change again. [`assign_pickup` and `study_plan_fulfillment`](backend/orders/pickups.cpp) record schedule revisions and supply current timing to the study-plan recommendation.
+
+### Rehearse checkout in an isolated review database
+
+Use [the isolated catalog walkthrough](#rehearse-with-an-isolated-catalog) to start on port 8081 and create a fictional review book. Then run the first Student PowerShell block under [Rehearse a study plan on loopback](#rehearse-a-study-plan-on-loopback). Stop before the deletion and sign-out block so the Student session and review book ID stay available.
+
+```powershell
+$quoteBody = @{ items = @(@{ bookId = [long]$id; quantity = 1 }) } | ConvertTo-Json -Depth 4 -Compress
+$quote = Invoke-RestMethod -Method Post -Uri "$base/api/orders/quote" -WebSession $planSession `
+  -Headers $writeHeaders -ContentType 'application/json' -Body $quoteBody
+$quote.data | Select-Object totalCentavos, paymentMethod
+$line = $quote.data.items[0]
+$checkout = @{ idempotencyKey = [guid]::NewGuid().ToString(); items = @(
+  @{ bookId = $line.bookId; quantity = $line.quantity; expectedUnitPriceCentavos = $line.unitPriceCentavos }
+) } | ConvertTo-Json -Depth 4 -Compress
+$placed = Invoke-RestMethod -Method Post -Uri "$base/api/orders" -WebSession $planSession `
+  -Headers $writeHeaders -ContentType 'application/json' -Body $checkout
+$orderId = $placed.data.id
+$placed.data | Select-Object orderRef, status, totalCentavos, amountPaidCentavos, amountDueCentavos
+```
+
+In a separate PowerShell window, sign the fictional Owner into the same loopback server using the [account verification login commands](#verify-an-account-over-loopback). Use port 8081, and run through login before the logout lines. Save the headers as `$staffHeaders = @{ Origin = $base; 'X-CSRF-Token' = $login.data.csrfToken }`. Enter the Student's review order ID when prompted.
+
+```powershell
+$orderId = Read-Host 'Isolated review order ID'
+$management = "$base/api/provider/orders/$orderId"
+$confirm = @{ expectedStatus = 'PENDING'; targetStatus = 'CONFIRMED' } | ConvertTo-Json -Compress
+$confirmed = Invoke-RestMethod -Method Post -Uri "$management/transition" -WebSession $booktimerSession `
+  -Headers $staffHeaders -ContentType 'application/json' -Body $confirm
+$pickupTime = [datetime]::UtcNow.Date.AddDays(2).AddHours(4).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [cultureinfo]::InvariantCulture)
+$pickupBody = @{ scheduledAt = $pickupTime; location = 'Fictional review counter' } | ConvertTo-Json -Compress
+$scheduled = Invoke-RestMethod -Method Put -Uri "$management/pickup" -WebSession $booktimerSession `
+  -Headers $staffHeaders -ContentType 'application/json' -Body $pickupBody
+$ready = @{ expectedStatus = 'CONFIRMED'; targetStatus = 'READY_FOR_PICKUP' } | ConvertTo-Json -Compress
+$null = Invoke-RestMethod -Method Post -Uri "$management/transition" -WebSession $booktimerSession `
+  -Headers $staffHeaders -ContentType 'application/json' -Body $ready
+$collect = @{ expectedStatus = 'READY_FOR_PICKUP'; targetStatus = 'COMPLETED' } | ConvertTo-Json -Compress
+$completed = Invoke-RestMethod -Method Post -Uri "$management/transition" -WebSession $booktimerSession `
+  -Headers $staffHeaders -ContentType 'application/json' -Body $collect
+$completed.data | Select-Object orderRef, status, totalCentavos, amountPaidCentavos, amountDueCentavos
+```
+
+Expect `PENDING` with the original quote due, then `COMPLETED` with that amount recorded as paid and zero due. The pickup response shows noon in Manila. Replay the original `$checkout` from the Student window to confirm the same order ID and current status. Sign out of both review sessions and press **Ctrl+C** in the server window. The review database is isolated under `build/`. See the [order and pickup API](docs/API_SPEC.md#phase-6e-order-and-pickup-api) for conflicts, other status transitions, and list filters.

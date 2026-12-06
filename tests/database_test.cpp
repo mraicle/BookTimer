@@ -54,7 +54,7 @@ int main() {
         expect(booktimer::database_ready(path), "Migrated database is not ready");
         {
             Database database(path);
-            expect(scalar(database, "PRAGMA user_version;") == 2, "Migration version is wrong");
+            expect(scalar(database, "PRAGMA user_version;") == 3, "Migration version is wrong");
             expect(scalar(database, "PRAGMA foreign_keys;") == 1, "Foreign key enforcement is disabled");
             expect(scalar(database, "SELECT (SELECT count(*) FROM books) + (SELECT count(*) FROM users) + "
                                     "(SELECT count(*) FROM study_plans) + (SELECT count(*) FROM orders) + "

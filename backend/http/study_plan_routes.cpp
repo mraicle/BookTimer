@@ -3,6 +3,7 @@
 #include "catalog/books.hpp"
 #include "config.hpp"
 #include "http/request_support.hpp"
+#include "orders/orders.hpp"
 #include "scheduler/schedule.hpp"
 #include "scheduler/study_plans.hpp"
 
@@ -121,7 +122,8 @@ Explanation explain(scheduler::Reason reason) {
     throw std::logic_error("Unknown recommendation reason");
 }
 
-wvalue recommendation_json(const plans::Plan& plan, const catalog::Book& book, scheduler::Date today) {
+wvalue recommendation_json(const SessionRequest& session, const plans::Plan& plan, const catalog::Book& book, orders::Time now) {
+    const auto today = scheduler::manila_date(now);
     const auto deadline = scheduler::parse_date(plan.fields.deadline_date);
     if (!deadline) throw std::runtime_error("Stored study plan deadline is invalid");
     const auto restock = scheduler::parse_date(book.restock_date);
@@ -132,6 +134,17 @@ wvalue recommendation_json(const plans::Plan& plan, const catalog::Book& book, s
     wvalue::list warnings;
     if (result->insufficient_study_time) warnings.emplace_back("INSUFFICIENT_STUDY_TIME");
     if (result->uses_restock_estimate) warnings.emplace_back("RESTOCK_ESTIMATE");
+    const auto existing = orders::study_plan_fulfillment(session.database, session.account.id, book.id, plan.created_at,
+                                                        now, today, result->latest_buy);
+    const auto& timing = existing.timing;
+    if (timing.late_pickup) warnings.emplace_back("LATE_PICKUP");
+    wvalue fulfillment{{"hasPendingOrder", timing.has_pending_order}, {"hasReservedOrder", timing.has_reserved_order},
+                       {"hasUnscheduledReservation", existing.has_unscheduled_reservation},
+                       {"hasOverdueReservation", existing.has_overdue_reservation},
+                       {"earliestPickupDate", timing.earliest_pickup ? wvalue(scheduler::format_date(*timing.earliest_pickup)) : wvalue(nullptr)},
+                       {"hasTimelyScheduledReservation", timing.earliest_pickup.has_value() && !timing.late_pickup},
+                       {"latePickup", timing.late_pickup}, {"completedSincePlanCount", existing.completed_since_plan},
+                       {"latestCompletedAt", existing.latest_completed_at.empty() ? wvalue(nullptr) : wvalue(existing.latest_completed_at)}};
     return wvalue{{"bookId", book.id}, {"originalDeadline", scheduler::format_date(result->original_deadline)},
                   {"confirmedExtensionDays", result->confirmed_extension_days},
                   {"effectiveDeadline", scheduler::format_date(result->effective_deadline)}, {"studyDays", result->study_days},
@@ -140,11 +153,11 @@ wvalue recommendation_json(const plans::Plan& plan, const catalog::Book& book, s
                   {"restockDate", restock ? wvalue(book.restock_date) : wvalue(nullptr)},
                   {"action", action_code(result->action)}, {"reasonCode", explanation.code}, {"reason", explanation.message},
                   {"overdue", result->insufficient_study_time}, {"warnings", std::move(warnings)},
-                  {"archived", book.archived()}, {"fulfillment", nullptr}};
+                  {"archived", book.archived()}, {"fulfillment", std::move(fulfillment)}};
 }
 
-wvalue plan_json(const plans::Plan& plan, const catalog::Book& book, scheduler::Date today) {
-    auto recommendation = recommendation_json(plan, book, today);
+wvalue plan_json(const SessionRequest& session, const plans::Plan& plan, const catalog::Book& book, orders::Time now) {
+    auto recommendation = recommendation_json(session, plan, book, now);
     return wvalue{{"id", plan.id}, {"bookId", plan.book_id}, {"deadlineDate", plan.fields.deadline_date},
                   {"studyDays", plan.fields.study_days}, {"confirmedExtensionDays", plan.fields.confirmed_extension_days},
                   {"extensionNote", plan.fields.extension_note.empty() ? wvalue(nullptr) : wvalue(plan.fields.extension_note)},
@@ -166,10 +179,6 @@ crow::response student_request(const Config& config, const RequestOrigin& origin
     });
 }
 
-scheduler::Date manila_today() {
-    return scheduler::manila_date(std::chrono::system_clock::now());
-}
-
 }
 
 void add_study_plan_routes(crow::SimpleApp& app, const Config& config) {
@@ -178,10 +187,10 @@ void add_study_plan_routes(crow::SimpleApp& app, const Config& config) {
         return student_request(config, origin, req, [&](const SessionRequest& session) {
             const auto paging = pagination(req);
             const auto page = plans::list(session.database, session.account.id, paging.size, (paging.page - 1) * paging.size);
-            const auto today = manila_today();
+            const auto now = orders::clock_now();
             wvalue::list result;
             for (const auto& plan : page.entries) {
-                result.push_back(plan_json(plan, linked_book(session.database, plan.book_id), today));
+                result.push_back(plan_json(session, plan, linked_book(session.database, plan.book_id), now));
             }
             return http::json_response(200, wvalue{{"data", std::move(result)},
                 {"pagination", wvalue{{"page", paging.page}, {"pageSize", paging.size}, {"total", page.total}}}});
@@ -199,7 +208,7 @@ void add_study_plan_routes(crow::SimpleApp& app, const Config& config) {
             if (!book || book->archived()) throw RequestError{404, "NOT_FOUND", "The book was not found."};
             const auto plan = plans::create(session.database, session.account.id, id, fields);
             if (!plan) throw RequestError{409, "PLAN_EXISTS", "You already have a study plan for this book."};
-            auto response = http::success(plan_json(*plan, *book, manila_today()), 201);
+            auto response = http::success(plan_json(session, *plan, *book, orders::clock_now()), 201);
             response.set_header("Location", "/api/study-plans/" + std::to_string(plan->id));
             return response;
         });
@@ -207,13 +216,13 @@ void add_study_plan_routes(crow::SimpleApp& app, const Config& config) {
     CROW_ROUTE(app, "/api/study-plans/<string>")([&config, origin](const crow::request& req, std::string id) {
         return student_request(config, origin, req, [&](const SessionRequest& session) {
             const auto plan = own_plan(session, id);
-            return http::success(plan_json(plan, linked_book(session.database, plan.book_id), manila_today()));
+            return http::success(plan_json(session, plan, linked_book(session.database, plan.book_id), orders::clock_now()));
         });
     });
     CROW_ROUTE(app, "/api/study-plans/<string>/recommendation")([&config, origin](const crow::request& req, std::string id) {
         return student_request(config, origin, req, [&](const SessionRequest& session) {
             const auto plan = own_plan(session, id);
-            return http::success(recommendation_json(plan, linked_book(session.database, plan.book_id), manila_today()));
+            return http::success(recommendation_json(session, plan, linked_book(session.database, plan.book_id), orders::clock_now()));
         });
     });
     CROW_ROUTE(app, "/api/study-plans/<string>").methods(HTTPMethod::Patch)(
@@ -225,7 +234,7 @@ void add_study_plan_routes(crow::SimpleApp& app, const Config& config) {
                 const auto fields = plan_fields(body, plan.fields);
                 const auto updated = plans::update(session.database, session.account.id, plan.id, fields);
                 if (!updated) plan_not_found();
-                return http::success(plan_json(*updated, linked_book(session.database, plan.book_id), manila_today()));
+                return http::success(plan_json(session, *updated, linked_book(session.database, plan.book_id), orders::clock_now()));
             });
         });
     CROW_ROUTE(app, "/api/study-plans/<string>").methods(HTTPMethod::Delete)(

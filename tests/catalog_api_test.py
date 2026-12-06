@@ -259,7 +259,7 @@ def main():
             print("Stock, prices, date handling, archiving, audit, concurrent adjustments and rollback passed")
         with server(path, port, workdir):
             assert test.read(book_id, owner) == saved
-            assert test.sql("PRAGMA user_version") == [(2,)]
+            assert test.sql("PRAGMA user_version") == [(3,)]
             assert test.sql("SELECT count(*) FROM books") == [(3,)]
             assert test.sql("SELECT count(*) FROM inventory_history") == [(11,)]
             assert test.sql("SELECT unit_price_centavos FROM order_items") == [(35001,)]
