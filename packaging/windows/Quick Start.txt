@@ -29,3 +29,7 @@ page. Providers activate via an invitation issued by the Owner.
 Windows 10 or Windows 11, x64, and a browser are required. An administrator
 account, compiler, VS Code, and MSYS2 are unnecessary for running the ZIP.
 Library notices and source information are in the licenses folder.
+
+Stop the server before using Maintenance.cmd. It can create, verify, or
+restore a private backup. Backups contain private account and order data.
+The docs folder contains the Student, Management, and maintenance guides.

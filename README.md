@@ -527,3 +527,17 @@ python -B tests/frontend/check_windows_package.py $zip.FullName
 ```
 
 The build goes in `build\windows-release`. Each package is written under `build\windows-dist\<run>\`. Use `-Msys2Root` for a different installation location or `-CrowSource` for an existing clean Crow v1.3.5 checkout. Without a local checkout, the first configure fetches Crow. The package verification extracts into a space-and-Unicode path, replaces PATH for its child processes with Windows directories, and uses temporary database, cover, and browser profile directories. Add `--open-browser` to also exercise default-browser launch. This is an isolated same-machine check. An independent Windows system is still needed for clean-machine acceptance.
+
+## Phase 8C maintenance and guides
+
+The portable package includes **Maintenance.cmd** for creating, verifying, restoring, and recovering backups. Stop BookTimer first. Backups contain private data and stay outside Git.
+
+- [Quick Start, Student and Management guide](docs/USER_GUIDE.md)
+- [Maintenance, backup and upgrade guide](docs/MAINTENANCE.md)
+- [Technical architecture and academic defense guide](docs/TECHNICAL_GUIDE.md)
+
+After rebuilding the ZIP with the Phase 8B packaging command, pass it to the isolated maintenance check. This test uses temporary Unicode-path installations and Windows-only PATH.
+
+```powershell
+python -B tests/frontend/check_windows_maintenance.py $zip.FullName
+```

@@ -33,6 +33,7 @@ def verify_port_free():
 def browser_page(profile):
     browser = subprocess.Popen(
         [str(edge_binary()), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-background-networking",
+         "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
          "--disable-sync", "--remote-debugging-port=0", f"--user-data-dir={profile}", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
@@ -40,12 +41,18 @@ def browser_page(profile):
     try:
         endpoint = profile / "DevToolsActivePort"
         deadline = monotonic() + 12
-        while not (endpoint.is_file() and endpoint.stat().st_size):
+        while page is None:
             assert browser.poll() is None and monotonic() < deadline, "Edge failed to start"
-            sleep(.1)
-        port = endpoint.read_text().splitlines()[0]
-        with urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as response:
-            page = BrowserPage(next(tab["webSocketDebuggerUrl"] for tab in json.load(response) if tab["type"] == "page"))
+            try:
+                lines = endpoint.read_text().splitlines()
+                if not lines or not lines[0].isdigit():
+                    raise ValueError("No DevTools port yet")
+                with urlopen(f"http://127.0.0.1:{lines[0]}/json/list", timeout=1) as response:
+                    url = next(tab["webSocketDebuggerUrl"] for tab in json.load(response)
+                               if tab["type"] == "page" and "webSocketDebuggerUrl" in tab)
+                page = BrowserPage(url)
+            except (OSError, ValueError, StopIteration):
+                sleep(.1)
         page.call("Page.enable")
         page.call("Runtime.enable")
         yield page
@@ -55,7 +62,7 @@ def browser_page(profile):
                 page.call("Browser.close")
             page.stream.close()
             page.socket.close()
-        else:
+        elif browser.poll() is None:
             browser.terminate()
         try:
             browser.wait(timeout=10)

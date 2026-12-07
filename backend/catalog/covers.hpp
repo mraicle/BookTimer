@@ -13,6 +13,7 @@ inline constexpr std::size_t max_cover_upload = 5'000'000;
 struct InvalidCover : std::runtime_error { using std::runtime_error::runtime_error; };
 
 std::string normalize_cover(std::string_view source);
+void validate_stored_cover(std::string_view png);
 std::optional<std::string> read_cover(const std::filesystem::path& root, std::string_view token);
 void discard_cover(const std::filesystem::path& root, std::string_view token) noexcept;
 

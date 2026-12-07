@@ -11,8 +11,7 @@ import msvcrt
 import os
 import subprocess
 import sys
-from threading import Thread
-from time import monotonic, sleep
+from threading import Condition, Thread
 
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -56,20 +55,12 @@ def open_console():
 
 
 def send(console, line):
-    enter = chr(13)
-    user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
-    user32.VkKeyScanW.restype = ctypes.c_short
-    user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
-    user32.MapVirtualKeyW.restype = wintypes.UINT
-    events = []
-    for char in line + enter:
-        translated = 13 if char == enter else user32.VkKeyScanW(char)
-        assert translated >= 0, "The isolated console input could not be translated"
-        key = translated & 0xff
-        modifiers = translated >> 8
-        controls = (0x10 if modifiers & 1 else 0) | (0x08 if modifiers & 2 else 0) | (0x02 if modifiers & 4 else 0)
-        scan = user32.MapVirtualKeyW(key, 0)
-        events.extend(InputRecord(1, Key(down, 1, key, scan, char, controls)) for down in (1, 0))
+    # Send UTF-16 text packets instead of synthesizing layout-dependent Shift
+    # states. ReadConsoleW processes the key-down records and the final Enter.
+    encoded = line.encode("utf-16-le")
+    units = [chr(int.from_bytes(encoded[i:i + 2], "little")) for i in range(0, len(encoded), 2)]
+    events = [InputRecord(1, Key(1, 1, 0xE7, 0, unit, 0)) for unit in units]
+    events.append(InputRecord(1, Key(1, 1, 0x0D, 0x1C, "\r", 0)))
     records = (InputRecord * len(events))(*events)
     count = wintypes.DWORD()
     kernel.WriteConsoleInputW.argtypes = [
@@ -87,10 +78,18 @@ def provision(executable, database, email, password):
         with subprocess.Popen([executable, "provision-owner"], env=env, stdin=console_in,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
             output = bytearray()
+            changed = Condition()
+            finished = False
 
             def capture():
+                nonlocal finished
                 while chunk := process.stdout.read1(4096):
-                    output.extend(chunk)
+                    with changed:
+                        output.extend(chunk)
+                        changed.notify_all()
+                with changed:
+                    finished = True
+                    changed.notify_all()
 
             reader = Thread(target=capture, daemon=True)
             reader.start()
@@ -99,17 +98,17 @@ def provision(executable, database, email, password):
                     (b"Owner email:", email), (b"Owner name:", "Fictional Owner"),
                     (b"Password (15 to 256 characters):", password), (b"Confirm password:", password),
                 )
-                for label, value in prompts:
-                    deadline = monotonic() + 8
-                    while label not in output and monotonic() < deadline and process.poll() is None:
-                        sleep(.02)
-                    if process.poll() is not None:
-                        reader.join(timeout=2)
+                for index, (label, value) in enumerate(prompts):
+                    with changed:
+                        changed.wait_for(lambda: label in output or finished, timeout=8)
                     assert label in output, (f"Missing provisioning prompt {label.decode()!r}, "
                                              f"exit={process.poll()}, console error="
                                              f"{b'local interactive console' in output}")
-                    # The prompt is flushed immediately before ReadConsoleW starts reading its line.
-                    sleep(.06)
+                    # The application sets console mode before flushing the prompt.
+                    mode = wintypes.DWORD()
+                    checked(kernel.GetConsoleMode(console, ctypes.byref(mode)))
+                    if index >= 2:
+                        assert not mode.value & 0x04, "Console password echo is enabled"
                     send(console, value)
                 status = process.wait(timeout=15)
                 if status:

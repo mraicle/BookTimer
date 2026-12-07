@@ -61,20 +61,6 @@ std::filesystem::path application_directory() {
     return std::filesystem::path(executable).parent_path();
 }
 
-void verify_writable_directory(const std::filesystem::path& directory) {
-    std::error_code error;
-    std::filesystem::create_directories(directory, error);
-    if (error || !std::filesystem::is_directory(directory, error)) {
-        throw std::runtime_error("BookTimer could not create its data folders. Extract the ZIP to a folder you can write to.");
-    }
-    const HANDLE probe = CreateFileW(directory.c_str(), FILE_ADD_FILE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                     nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (probe == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("BookTimer needs write access to its data folders. Move it to a folder you own.");
-    }
-    CloseHandle(probe);
-}
-
 void set_environment(const wchar_t* key, const wchar_t* value) {
     if (!SetEnvironmentVariableW(key, value)) throw std::runtime_error("BookTimer could not configure its local data folders.");
 }
@@ -123,10 +109,13 @@ bool ready() {
                                WINHTTP_HEADER_NAME_BY_INDEX, &status, &bytes, WINHTTP_NO_HEADER_INDEX) && status == 200;
 }
 
-PROCESS_INFORMATION start_child(const std::filesystem::path& directory, bool provision) {
+PROCESS_INFORMATION start_child(const std::filesystem::path& directory, std::wstring_view mode = {}) {
     const auto executable = directory / L"booktimer.exe";
     std::wstring command = L"\"" + executable.wstring() + L"\"";
-    if (provision) command += L" provision-owner";
+    if (!mode.empty()) {
+        command += L" ";
+        command += mode;
+    }
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     // The Owner command uses the attached console for hidden password entry.
@@ -136,7 +125,7 @@ PROCESS_INFORMATION start_child(const std::filesystem::path& directory, bool pro
     startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, TRUE,
-                        provision ? 0 : CREATE_NEW_PROCESS_GROUP, nullptr, directory.c_str(), &startup, &process)) {
+                        mode.empty() ? CREATE_NEW_PROCESS_GROUP : 0, nullptr, directory.c_str(), &startup, &process)) {
         throw std::runtime_error("BookTimer could not start. Extract all files from the ZIP and try again.");
     }
     CloseHandle(process.hThread);
@@ -155,6 +144,51 @@ int child_result(HANDLE process) {
     return 1;
 }
 
+int run_command(const std::filesystem::path& directory, std::wstring_view mode) {
+    const auto child = start_child(directory, mode);
+    const Handle process(child.hProcess);
+    WaitForSingleObject(process.get(), INFINITE);
+    return child_result(process.get());
+}
+
+std::wstring console_line(const char* prompt) {
+    std::cout << prompt << std::flush;
+    std::wstring line(32768, L'\0');
+    DWORD read = 0;
+    if (!ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), line.data(), static_cast<DWORD>(line.size()), &read, nullptr) ||
+        read == 0 || line[read - 1] != L'\n') {
+        throw std::runtime_error("Use a local console for the Maintenance menu.");
+    }
+    line.resize(read - 1);
+    if (!line.empty() && line.back() == L'\r') line.pop_back();
+    return line;
+}
+
+int maintenance_menu(const std::filesystem::path& directory) {
+    std::cout << "Stop BookTimer before maintenance. Keep backups private.\n"
+                 "1  Create backup\n2  Verify backup\n3  Restore backup\n4  Recover interrupted restore\n0  Exit\n";
+    const auto selection = console_line("Choose an option: ");
+    if (selection == L"0") return 0;
+    if (selection == L"1") return run_command(directory, L"backup");
+    if (selection == L"4") {
+        if (console_line("Type RECOVER to return to the previous installation data: ") != L"RECOVER") {
+            std::cout << "Recovery cancelled.\n";
+            return 0;
+        }
+        return run_command(directory, L"recover");
+    }
+    if (selection != L"2" && selection != L"3") throw std::runtime_error("Choose a listed maintenance option.");
+    auto path = console_line("Enter the backup folder path: ");
+    if (path.size() > 1 && path.front() == L'"' && path.back() == L'"') path = path.substr(1, path.size() - 2);
+    if (path.empty()) throw std::runtime_error("Choose a backup folder.");
+    if (selection == L"3" && console_line("Type RESTORE to replace this installation's data: ") != L"RESTORE") {
+        std::cout << "Restore cancelled.\n";
+        return 0;
+    }
+    set_environment(L"BOOKTIMER_BACKUP_SOURCE", path.c_str());
+    return run_command(directory, selection == L"2" ? L"verify-backup" : L"restore");
+}
+
 int stop_server(HANDLE process, DWORD id) {
     if (WaitForSingleObject(process, 0) == finished) return child_result(process);
     std::cout << "Stopping BookTimer...\n" << std::flush;
@@ -170,7 +204,7 @@ int stop_server(HANDLE process, DWORD id) {
 int serve(const std::filesystem::path& directory, bool open_browser) {
     if (listener_process()) throw std::runtime_error("Local port 8080 is already in use. Close the other application or BookTimer window, then try again.");
     if (!SetConsoleCtrlHandler(handle_console, TRUE)) throw std::runtime_error("BookTimer could not configure console shutdown.");
-    const auto child = start_child(directory, false);
+    const auto child = start_child(directory);
     const Handle process(child.hProcess);
     const auto deadline = GetTickCount64() + 15000;
     try {
@@ -210,27 +244,23 @@ int serve(const std::filesystem::path& directory, bool open_browser) {
 int main(int argc, char** argv) {
     const std::string_view option = argc == 2 ? argv[1] : "";
     const bool provision = option == "provision-owner";
-    if (argc > 2 || (argc == 2 && !provision && option != "--no-browser")) {
-        std::cerr << "Use Start BookTimer.cmd or Set Up Owner.cmd.\n";
+    if (argc > 2 || (argc == 2 && !provision && option != "--no-browser" && option != "maintenance")) {
+        std::cerr << "Use Start BookTimer.cmd, Set Up Owner.cmd, or Maintenance.cmd.\n";
         return 1;
     }
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     try {
         const auto directory = application_directory();
+        if (option == "maintenance") return maintenance_menu(directory);
         const auto data = directory / L"data";
         const auto covers = data / L"covers";
-        verify_writable_directory(data);
-        verify_writable_directory(covers);
         set_environment(L"BOOKTIMER_DB_PATH", (data / L"booktimer.sqlite3").c_str());
         set_environment(L"BOOKTIMER_COVER_DIR", covers.c_str());
         set_environment(L"BOOKTIMER_PORT", port_text);
         set_environment(L"BOOKTIMER_LOGIN_ATTEMPTS", nullptr);
         set_environment(L"BOOKTIMER_INVITATION_HOURS", nullptr);
         if (!provision) return serve(directory, option != "--no-browser");
-        const auto child = start_child(directory, true);
-        const Handle process(child.hProcess);
-        WaitForSingleObject(process.get(), INFINITE);
-        return child_result(process.get());
+        return run_command(directory, L"provision-owner");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

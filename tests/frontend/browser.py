@@ -18,8 +18,12 @@ class BrowserPage:
                              f'Connection: Upgrade\r\nUpgrade: websocket\r\n'
                              f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n').encode())
         assert b'101' in self.stream.readline(), 'DevTools WebSocket handshake failed'
-        while self.stream.readline() != b'\r\n':
-            pass
+        while True:
+            line = self.stream.readline()
+            if line == b'\r\n':
+                break
+            if not line:
+                raise ConnectionError("DevTools closed during its WebSocket handshake")
         self.request_id = 0
         self.exceptions = []
 
@@ -32,7 +36,10 @@ class BrowserPage:
         self.socket.sendall(header + mask + bytes(value ^ mask[i % 4] for i, value in enumerate(message)))
         chunks = []
         while True:
-            flag, size = self.stream.read(2)
+            frame = self.stream.read(2)
+            if len(frame) != 2 or frame[0] & 0x0f == 8:
+                raise ConnectionError(f"DevTools connection closed during {method}")
+            flag, size = frame
             size &= 0x7f
             if size == 126:
                 size = struct.unpack('!H', self.stream.read(2))[0]
@@ -59,20 +66,34 @@ class BrowserPage:
             if self.js(expr):
                 return
             time.sleep(.08)
-        raise AssertionError(f'Timed out: {expr}')
+        raise AssertionError(f'Timed out: {expr}. {self.state()}')
+
+    def state(self):
+        return self.js('''({path: location.pathname, visibility: document.visibilityState, focus: document.activeElement?.id,
+            dialogs: [...document.querySelectorAll("dialog[open]")].map(dialog => dialog.id),
+            notificationPanelOpen: document.getElementById("notifications")?.hidden === false})''')
 
     def key(self, key, code):
         for kind in ('rawKeyDown', 'keyUp'):
             self.call('Input.dispatchKeyEvent', type=kind, key=key, code=key, windowsVirtualKeyCode=code)
 
     def click(self, selector):
-        x, y = self.js(f'''(() => {{
+        position = None
+        for _ in range(40):
+            position = self.js(f'''(() => {{
           const button = document.querySelector({json.dumps(selector)});
-          button.scrollIntoView({{block: 'center', inline: 'center'}});
+          if (!button) return null;
+          button.scrollIntoView({{block: 'center', inline: 'center', behavior: 'instant'}});
           const r = button.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) throw Error('Control is hidden');
-          return [r.x + r.width / 2, r.y + r.height / 2];
+          const x = r.x + r.width / 2, y = r.y + r.height / 2;
+          return r.width && r.height && button.contains(document.elementFromPoint(x, y)) ? [x, y] : null;
         }})()''')
+            if position:
+                break
+            time.sleep(.05)
+        if not position:
+            raise AssertionError(f'Unable to click {selector}. {self.state()}')
+        x, y = position
         for state in ('mousePressed', 'mouseReleased'):
             self.call('Input.dispatchMouseEvent', type=state, button='left', x=x, y=y, clickCount=1)
 

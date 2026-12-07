@@ -20,6 +20,34 @@ std::int64_t scalar(const Database& database, const char* sql) {
 
 }
 
+std::int64_t validate_database_snapshot(const std::filesystem::path& path) {
+    Database database(path, Database::Mode::read_only);
+    database.execute("PRAGMA trusted_schema = OFF;");
+    const auto version = scalar(database, "PRAGMA user_version;");
+    if (scalar(database, "PRAGMA application_id;") != application_id || version < 1 || version > schema_version) {
+        throw std::runtime_error("The backup uses an unsupported BookTimer database schema.");
+    }
+    auto integrity = database.prepare("PRAGMA integrity_check;");
+    if (!integrity.step() || integrity.text(0) != "ok" || integrity.step()) {
+        throw std::runtime_error("The database failed SQLite integrity checks.");
+    }
+    if (database.prepare("PRAGMA foreign_key_check;").step()) {
+        throw std::runtime_error("The database failed SQLite foreign-key checks.");
+    }
+    auto tables = database.prepare(
+        "SELECT count(*) FROM sqlite_schema WHERE type='table' AND ("
+        "name IN ('users','books','study_plans','orders','order_items','order_history','pickups','inventory_history','notifications')"
+        " OR (?1>=2 AND name IN ('sessions','security_audit'))"
+        " OR (?1>=3 AND name IN ('order_submissions','order_payments','pickup_revisions'))"
+        " OR (?1>=4 AND name IN ('staff_invitations','staff_access_history','notification_preferences','missed_pickup_events')));");
+    tables.bind(1, version);
+    constexpr std::array required_counts{9, 11, 14, 18};
+    if (!tables.step() || tables.integer(0) != required_counts.at(version - 1)) {
+        throw std::runtime_error("The backup database is missing expected tables.");
+    }
+    return version;
+}
+
 void initialize_database(const std::filesystem::path& path) {
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path());
     Database database(path);

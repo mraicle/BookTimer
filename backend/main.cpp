@@ -3,11 +3,34 @@
 #include "auth/security.hpp"
 #include "database/database.hpp"
 #include "http/routes.hpp"
+#ifdef _WIN32
+#include "maintenance/windows.hpp"
+#endif
 
 #include <iostream>
 
 int main(int argc, char** argv) {
-    const bool provision = argc == 2 && std::string_view(argv[1]) == "provision-owner";
+    const std::string_view mode = argc == 2 ? argv[1] : "";
+    const bool provision = mode == "provision-owner";
+#ifdef _WIN32
+    if (booktimer::maintenance::command(mode)) {
+        try {
+            const auto installation = booktimer::maintenance::installation_directory();
+            const booktimer::maintenance::InstallationLock lock(installation);
+            booktimer::auth::initialize_security();
+            booktimer::maintenance::run(installation, mode);
+            return 0;
+        } catch (const std::filesystem::filesystem_error& error) {
+            std::string message(error.what());
+            message = message.substr(0, message.find(" ["));
+            std::cerr << "Maintenance could not access or move a file. Check permissions and close programs using the data directories.\n"
+                      << message << '\n';
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+        }
+        return 1;
+    }
+#endif
     if (argc != 1 && !provision) {
         std::cerr << "Usage: booktimer [provision-owner]\n";
         return 1;
@@ -22,6 +45,22 @@ int main(int argc, char** argv) {
         std::cerr << "BookTimer configuration could not be read. Check the database path.\n";
         return 1;
     }
+
+#ifdef _WIN32
+    std::unique_ptr<booktimer::maintenance::InstallationLock> lock;
+    try {
+        const auto installation = booktimer::maintenance::installation_directory();
+        if (booktimer::maintenance::uses_installation_database(installation, config.database_path)) {
+            lock = std::make_unique<booktimer::maintenance::InstallationLock>(installation);
+            if (booktimer::maintenance::restore_pending(installation)) {
+                throw std::runtime_error("An interrupted restore must be recovered before starting BookTimer.");
+            }
+        }
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+#endif
 
     try {
         booktimer::auth::initialize_security();

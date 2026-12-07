@@ -103,12 +103,17 @@ try {
     $distribution = (New-Item -ItemType Directory -Path (Join-Path $run $name)).FullName
     $licenses = (New-Item -ItemType Directory -Path (Join-Path $distribution 'licenses')).FullName
     New-Item -ItemType Directory -Path (Join-Path $distribution 'data\covers') | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $distribution 'backups') | Out-Null
+    $guides = (New-Item -ItemType Directory -Path (Join-Path $distribution 'docs')).FullName
     foreach ($file in @('booktimer.exe', 'booktimer-launcher.exe')) {
         Copy-Item -LiteralPath (Join-Path $build $file) -Destination $distribution
     }
     foreach ($dll in $runtime) { Copy-Item -LiteralPath (Join-Path $bin $dll) -Destination $distribution }
-    foreach ($file in @('Start BookTimer.cmd', 'Set Up Owner.cmd', 'Quick Start.txt')) {
+    foreach ($file in @('Start BookTimer.cmd', 'Set Up Owner.cmd', 'Maintenance.cmd', 'Quick Start.txt')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $distribution
+    }
+    foreach ($guide in @('USER_GUIDE.md', 'MAINTENANCE.md')) {
+        Copy-Item -LiteralPath (Join-Path $repo "docs/$guide") -Destination $guides
     }
     Copy-Item -LiteralPath (Join-Path $build 'generated\Crow-LICENSE.txt') -Destination (Join-Path $licenses 'Crow.txt')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Third-Party.txt') -Destination $licenses
@@ -150,7 +155,8 @@ try {
         $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true)
         try {
             $entryTime = [DateTimeOffset]::Parse('2000-01-01T00:00:00+00:00')
-            foreach ($folder in @($name, "$name/data", "$name/data/covers", "$name/licenses")) {
+            $folders = @($name, "$name/data", "$name/data/covers", "$name/backups", "$name/docs", "$name/licenses")
+            foreach ($folder in $folders) {
                 $zip.CreateEntry("$folder/").LastWriteTime = $entryTime
             }
             foreach ($file in $files) {
@@ -168,7 +174,7 @@ try {
     } finally { $stream.Dispose() }
     $check = [IO.Compression.ZipFile]::OpenRead($pendingZip)
     try {
-        if ($check.Entries.Count -ne $files.Count + 4) { throw 'The ZIP is missing distribution files.' }
+        if ($check.Entries.Count -ne $files.Count + $folders.Count) { throw 'The ZIP is missing distribution files.' }
     } finally { $check.Dispose() }
     Move-Item -LiteralPath $pendingZip -Destination $zipPath
     Get-Item -LiteralPath $zipPath | Select-Object FullName, Length

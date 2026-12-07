@@ -6,7 +6,7 @@ from pathlib import Path
 from secrets import token_hex
 from tempfile import TemporaryDirectory
 
-from check_live_account import preference, settings, close_settings, update_name, wait, count, notice
+from check_live_account import preference, settings, close_settings, update_name, wait, count, notice, open_notifications
 from check_live_auth import PORT, browser_page, open_form, provision_owner, request, server, sign_in, verify_port_free
 from check_live_management import (action, check_activation, connected_order, directory_and_reports, inventory_book,
                                    management_close, management_go, session, student_go, submit)
@@ -126,7 +126,7 @@ def main():
                 order = connected_order(provider, page, test, owner_session, provider_session, student, book, None)
                 directory_and_reports(provider, None)
                 count(page, 6)
-                page.click("#notification-trigger")
+                open_notifications(page)
                 notice(page, "Order completed")
                 page.key("Escape", 27)
                 assert test.call(f"/api/orders/{order}", session=student)[0]["data"]["amountPaidCentavos"] == 35001

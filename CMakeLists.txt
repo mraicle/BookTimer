@@ -115,6 +115,8 @@ target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/genera
 target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
 target_link_libraries(booktimer PRIVATE booktimer_auth booktimer_scheduler Crow::Crow PNG::PNG)
 if(WIN32)
+    target_sources(booktimer PRIVATE backend/maintenance/windows.cpp)
+    target_compile_definitions(booktimer PRIVATE BOOKTIMER_APPLICATION_VERSION="1.0.0-local")
     target_link_libraries(booktimer PRIVATE ws2_32 mswsock)
 endif()
 

@@ -23,8 +23,8 @@ std::uint32_t big_endian(std::string_view bytes) {
 
 // Validate framing and retain only pixel data, palette and transparency. This
 // keeps compressed metadata away from the decoder even when the PNG is valid.
-std::string pixel_chunks(std::string_view source) {
-    if (source.size() > max_cover_upload || !source.starts_with(signature)) throw InvalidCover("Choose a valid PNG up to 5 MB.");
+std::string pixel_chunks(std::string_view source, std::size_t limit) {
+    if (source.size() > limit || !source.starts_with(signature)) throw InvalidCover("Choose a valid PNG within the permitted size.");
     std::string pixels(signature);
     bool first = true;
     bool idat = false;
@@ -77,11 +77,8 @@ bool plain_directory(const std::filesystem::path& directory) {
     return std::filesystem::is_directory(std::filesystem::symlink_status(directory, error));
 }
 
-}
-
-std::string normalize_cover(std::string_view source) {
-    const auto chunks = pixel_chunks(source);
-    PngImage decoder;
+std::vector<png_byte> decode(PngImage& decoder, std::string_view source, std::size_t limit) {
+    const auto chunks = pixel_chunks(source, limit);
     auto& image = decoder.value;
     if (!png_image_begin_read_from_memory(&image, chunks.data(), chunks.size()) || image.warning_or_error ||
         image.width > max_dimension || image.height > max_dimension) throw InvalidCover("The PNG could not be decoded.");
@@ -90,7 +87,20 @@ std::string normalize_cover(std::string_view source) {
     if (!png_image_finish_read(&image, nullptr, rgba.data(), 0, nullptr) || image.warning_or_error) {
         throw InvalidCover("The PNG pixel data is invalid.");
     }
+    return rgba;
+}
 
+}
+
+void validate_stored_cover(std::string_view png) {
+    PngImage decoder;
+    decode(decoder, png, max_normalized_size);
+}
+
+std::string normalize_cover(std::string_view source) {
+    PngImage decoder;
+    const auto rgba = decode(decoder, source, max_cover_upload);
+    const auto& image = decoder.value;
     PngImage encoder;
     auto& output = encoder.value;
     output.width = image.width;

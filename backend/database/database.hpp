@@ -62,5 +62,6 @@ private:
 
 void initialize_database(const std::filesystem::path& path);
 bool database_ready(const std::filesystem::path& path);
+std::int64_t validate_database_snapshot(const std::filesystem::path& path);
 
 }

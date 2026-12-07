@@ -20,7 +20,7 @@ def wait(page, expression, seconds=22):
         if page.js(expression):
             return
         sleep(.15)
-    raise AssertionError(f"Timed out: {expression}")
+    raise AssertionError(f"Timed out: {expression}. {page.state()}")
 
 
 def settings(page):
@@ -69,6 +69,12 @@ def count(page, expected):
 
 def notice(page, title):
     wait(page, f'[...document.querySelectorAll(".notification-list li strong")].some(row => row.textContent === {json.dumps(title)})')
+
+
+def open_notifications(page):
+    page.call("Page.bringToFront")
+    page.click("#notification-trigger")
+    page.wait('document.getElementById("notification-trigger").getAttribute("aria-expanded") === "true"')
 
 
 def watch(page):
@@ -137,7 +143,7 @@ def polling_and_notifications(page, provider, test, owner, staff, student, pictu
     schedule(test, staff, order, pickup_at(day), "Fictional revised counter")
     count(page, 4)
     wait(page, 'document.querySelector("#student-view").textContent.includes("Timely pickup scheduled")')
-    page.click("#notification-trigger")
+    open_notifications(page)
     for title in ("Order confirmed", "Pickup scheduled", "Pickup rescheduled", "Planned book available"):
         notice(page, title)
     page.click('[data-notice="read"]')
@@ -173,7 +179,7 @@ def polling_and_notifications(page, provider, test, owner, staff, student, pictu
         schedule(test, staff, order, pickup_at(day), f"Fictional revision {index + 1}")
     schedule(test, staff, order, pickup_at(day), "Fictional revision 9")
     count(page, 9)
-    page.click("#notification-trigger")
+    open_notifications(page)
     see(page, '[data-notice="page"][data-id="2"]')
     page.click('[data-notice="page"][data-id="2"]')
     notice(page, "Order confirmed")
