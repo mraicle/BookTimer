@@ -2,9 +2,18 @@
 .account-settings-body, .account-form { display: grid; gap: var(--space-3); }
 .account-form + .account-form, .account-notice-preferences { border-block-start: 1px solid var(--border); padding-block-start: var(--space-4); }
 .account-form > .button { justify-self: start; }
-.notice-pages { margin-block-start: var(--space-3); }
+.notice-pages { margin-block-start: var(--space-3); font-size: var(--text-sm); }
 .notification-panel .notification-list li { overflow-wrap: anywhere; }
+.notification-panel .notification-list .button-row { margin-block-start: var(--space-2); }
 .notification-panel [data-notice] { inline-size: auto; }
+@media (max-width: 40rem) {
+    .notification-panel {
+        position: fixed;
+        inset-block-start: 4.8rem;
+        inset-inline: var(--space-3);
+        inline-size: auto;
+    }
+}
 .notification-trigger #unread-dot {
     position: absolute;
     inset: .15rem .15rem auto auto;

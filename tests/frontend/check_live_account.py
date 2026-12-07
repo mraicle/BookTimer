@@ -146,10 +146,17 @@ def polling_and_notifications(page, provider, test, owner, staff, student, pictu
     count(page, 0)
     notice(page, "Order confirmed")
     assert not page.js('Boolean(document.querySelector(".notification-list .badge"))')
+    page.width(320)
+    assert page.js('''(() => {
+        const panel = document.getElementById("notifications");
+        const bounds = panel.getBoundingClientRect();
+        return bounds.width > 0 && bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth &&
+            panel.scrollWidth === panel.clientWidth;
+    })()'''), "Notifications must fit at 320 px"
     if pictures:
         page.width(375)
         page.screenshot(pictures / "notifications-mobile.png")
-        page.width(1440)
+    page.width(1440)
     page.click('[data-notice="order"]')
     see(page, "#student-dialog-body", "Fictional revised counter")
     close_dialog(page)
@@ -171,6 +178,7 @@ def polling_and_notifications(page, provider, test, owner, staff, student, pictu
     page.click('[data-notice="page"][data-id="2"]')
     notice(page, "Order confirmed")
     assert page.js('document.querySelectorAll(".notification-list li").length') == 3
+    see(page, 'nav[aria-label="Notification pages"]', "Page 2 of 2")
     page.click('[data-notice="all"]')
     count(page, 0)
     page.key("Escape", 27)
@@ -241,7 +249,14 @@ def main():
                 settings(page)
                 if args.screenshots:
                     page.screenshot(args.screenshots / "account-settings-desktop.png")
+                page.width(320)
+                assert page.js('''(() => {
+                    const dialog = document.getElementById("account-settings-dialog");
+                    const bounds = dialog.getBoundingClientRect();
+                    return bounds.left >= 0 && bounds.right <= innerWidth && dialog.scrollWidth === dialog.clientWidth;
+                })()'''), "Account settings must fit at 320 px"
                 close_settings(page)
+                page.width(1440)
                 order = polling_and_notifications(page, provider, test, owner_session, staff, student, args.screenshots)
                 notices = test.call("/api/notifications", session=student)[0]["data"]
                 test.call(f'/api/notifications/{notices[0]["id"]}/read', 404, "POST", session=staff)

@@ -174,8 +174,9 @@
                     <p>${escape(notice.message)}</p><small class="muted">${escape(current)} (Manila)</small>
                     <div class="button-row">${orderId ? button("View order", "order", orderId) : bookId ? button("View book", "book", bookId) : ""}${read ? "" : button("Mark as read", "read", id)}</div></li>`;
             }).join("");
+            const pages = Math.ceil(pagination.total / pagination.pageSize);
             return `${unreadCount ? button("Mark all as read", "all") : '<p class="muted">All notifications are read.</p>'}<ul class="plain-list notification-list">${rows}</ul>
-                <div class="button-row notice-pages">${page > 1 ? button("Previous", "page", page - 1) : ""}${page * pagination.pageSize < pagination.total ? button("Next", "page", page + 1) : ""}</div>`;
+                ${pages > 1 ? `<nav class="button-row notice-pages" aria-label="Notification pages">${page > 1 ? button("Previous", "page", page - 1) : ""}<span class="muted">Page ${page} of ${pages}</span>${page < pages ? button("Next", "page", page + 1) : ""}</nav>` : ""}`;
         }
 
         async function read(ticket, manual) {
@@ -225,7 +226,10 @@
                     await api.request(action === "all" ? "/api/notifications/read-all" : `/api/notifications/${id}/read`, { method: "POST" });
                 }
                 await read(ticket, true);
-                if (document.activeElement === document.body) (content.querySelector("button") || bell).focus();
+                if (enabled && ticket === version && !panel.hidden && document.activeElement === document.body) {
+                    const next = content.querySelector('.notice-pages button');
+                    (action === "page" && next ? next : content.querySelector("button") || bell).focus();
+                }
             }).catch((error) => {
                 if (!enabled || ticket !== version) return;
                 let feedback = content.querySelector(".notice-error");

@@ -44,7 +44,7 @@
         const order = plan.fulfillment;
         if (!order) return plan.latePickup ? '<p class="warning-text">Scheduled pickup is after your latest buy date.</p>' : "";
         const messages = [];
-        if (order.hasTimelyScheduledReservation) messages.push(`Collect your reserved copy on ${date(order.earliestPickupDate)}. Check My orders for pickup details.`);
+        if (order.hasTimelyScheduledReservation) messages.push(`Collect your reserved copy on ${date(order.earliestPickupDate)}. See My orders for the Manila pickup time and location.`);
         if (order.latePickup) messages.push(`Your earliest upcoming pickup is ${date(order.earliestPickupDate)}, after your latest buy date.`);
         if (order.hasUnscheduledReservation) messages.push("A copy is reserved and awaiting a pickup schedule.");
         if (order.hasOverdueReservation) messages.push("A pickup was missed. Contact the book counter about your reservation.");
@@ -126,7 +126,7 @@
         return title("Study plans", detail, live || api.data.books.some((book) => !book.archived) ? button("New study plan", "new-plan", null, "primary") : "") +
             (rows.length ? `<div class="plan-grid">${rows.map((plan) => `<article class="card plan-card" data-recommendation="${plan.action}"><div class="section-heading"><h2>${html(plan.book.title)}</h2>${adviceBadge(plan)}</div>
                 ${fulfillment(plan)}<p class="muted">${plan.fulfillment?.hasTimelyScheduledReservation ? `<strong>New-purchase calculation:</strong> ${html(adviceLabel(plan))}. ` : ""}${html(plan.reason)}</p>
-                ${facts([["Original deadline", date(plan.deadlineDate)], ["Effective deadline", date(plan.effectiveDeadline)], ["Required study days", plan.studyDays], [live ? "Confirmed extension (student-reported)" : "Confirmed extension", days(plan.confirmedExtensionDays)], ["Latest buy", date(plan.latestBuy)], ["Slack", days(plan.slackDays)], ["Stock", stock(plan.book)], ...(plan.book.restockDate ? [["Estimated restock", date(plan.book.restockDate)]] : [])])}
+                ${facts([["Original deadline", date(plan.deadlineDate)], ["Effective deadline", date(plan.effectiveDeadline)], ["Required study time", days(plan.studyDays)], [live ? "Confirmed extension (student-reported)" : "Confirmed extension", days(plan.confirmedExtensionDays)], ["Latest buy", date(plan.latestBuy)], ["Slack", days(plan.slackDays)], ["Stock", stock(plan.book)], ...(plan.book.restockDate ? [["Estimated restock", date(plan.book.restockDate)]] : [])])}
                 ${plan.slackDays < 0 ? '<p class="inline-warning">Your recommended preparation window has passed.</p>' : ""}${plan.warnings?.includes("RESTOCK_ESTIMATE") ? '<p class="inline-warning">A restock estimate does not guarantee availability.</p>' : ""}${plan.extensionNote ? `<p class="muted">Extension note: ${html(plan.extensionNote)}</p>` : ""}<div class="button-row">${button("Edit plan", "edit-plan", plan.id)}${button("Remove plan", "remove-plan", plan.id)}</div></article>`).join("")}</div>` : empty("No study plans yet", "Use a catalog book to set a deadline and see a buying recommendation.", link("Browse catalog", "catalog", "primary")));
     }
 
@@ -147,9 +147,14 @@
 
     function orders(filter, dates) {
         const all = api.data.orders;
-        const controls = `<div class="order-filters" role="group" aria-label="Filter orders">${[["all", "All orders"], ["active", "Active"], ["completed", "Completed"], ["cancelled", "Cancelled"], ...(live ? [["rejected", "Rejected"]] : [])].map(([key, label]) => `<button class="button button-${key === filter ? "secondary" : "outline"}" type="button" data-action="order-filter" data-filter="${key}" aria-pressed="${key === filter}">${label}</button>`).join("")}</div>`;
+        const statuses = [["all", "All orders"], ["active", "Active"], ["completed", "Completed"], ["cancelled", "Cancelled"]];
         const heading = title("My orders", "Track confirmation, pickup, and your order history.");
-        if (live) return heading + controls + `<form class="card order-date-filters" data-form="order-dates"><div class="field"><label for="orders-from">From (Manila)</label><input id="orders-from" type="date" min="1900-01-01" max="2099-12-31" value="${html(dates.from)}"></div><div class="field"><label for="orders-to">To (Manila)</label><input id="orders-to" type="date" min="1900-01-01" max="2099-12-31" value="${html(dates.to)}"></div><button class="button button-outline" type="submit">Apply dates</button></form><div id="order-results"></div>`;
+        if (live) return heading + `<div class="card live-order-filters">
+            <div class="field order-status-filter"><label for="orders-status">Order status</label><select id="orders-status">${[...statuses, ["rejected", "Rejected"]].map(([key, label]) => `<option value="${key}" ${key === filter ? "selected" : ""}>${label}</option>`).join("")}</select></div>
+            <details class="order-date-options" ${dates.from || dates.to ? "open" : ""}><summary>Date range (Manila)<span id="order-date-summary" class="muted">${dates.from || dates.to ? " · Applied" : ""}</span></summary>
+                <form class="order-date-filters" data-form="order-dates"><div class="field"><label for="orders-from">From</label><input id="orders-from" type="date" min="1900-01-01" max="2099-12-31" value="${html(dates.from)}"></div><div class="field"><label for="orders-to">To</label><input id="orders-to" type="date" min="1900-01-01" max="2099-12-31" value="${html(dates.to)}" aria-describedby="order-date-error"></div><div class="button-row"><button class="button button-outline" type="submit">Apply dates</button>${button("Clear dates", "clear-order-dates")}</div><p id="order-date-error" class="field-error" role="status" hidden></p></form>
+            </details></div><div id="order-results" aria-busy="false"></div>`;
+        const controls = `<div class="order-filters" role="group" aria-label="Filter orders">${statuses.map(([key, label]) => `<button class="button button-${key === filter ? "secondary" : "outline"}" type="button" data-action="order-filter" data-filter="${key}" aria-pressed="${key === filter}">${label}</button>`).join("")}</div>`;
         const filtered = all.filter((order) => filter === "all" || (filter === "active" ? api.active(order.status) : order.status.toLowerCase() === filter));
         return heading + controls + (filtered.length ? `<div class="card" id="order-results">${orderRows(filtered)}</div>` : empty(all.length ? "No orders in this view" : "No orders yet", all.length ? "Try another order filter." : "Submitted sample orders will appear here.", all.length ? "" : link("Browse catalog", "catalog", "primary")));
     }

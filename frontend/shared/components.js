@@ -78,7 +78,8 @@
             const reveal = input.type === "password";
             input.type = reveal ? "text" : "password";
             toggle.textContent = reveal ? "Hide" : "Show";
-            const label = input.labels[0]?.textContent.trim().toLowerCase() || "password";
+            const label = input.id === "confirm-password" ? "password confirmation" :
+                input.labels[0]?.textContent.trim().toLowerCase() || "password";
             toggle.setAttribute("aria-label", `${toggle.textContent} ${label}`);
         }
     });

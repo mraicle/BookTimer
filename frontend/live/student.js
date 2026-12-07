@@ -236,16 +236,10 @@
         },
         "catalog-page"(id) { catalogPage = id; return refresh(); },
         "orders-page"(id) { orders.page = id; return refresh(); },
-        "order-filter"(_id, trigger) {
-            orders.status = trigger.dataset.filter;
-            orders.page = 1;
-            for (const button of page.querySelectorAll('[data-action="order-filter"]')) {
-                const selected = button === trigger;
-                button.setAttribute("aria-pressed", selected);
-                button.classList.toggle("button-secondary", selected);
-                button.classList.toggle("button-outline", !selected);
-            }
-            return refresh();
+        "clear-order-dates"(_id, trigger) {
+            get("orders-from").value = "";
+            get("orders-to").value = "";
+            return forms["order-dates"](trigger.form);
         },
         "book-details"(id, trigger) {
             return loadDialog("Book details", trigger, async () => {
@@ -392,9 +386,17 @@
         },
         "order-dates"(form) {
             if (!form.reportValidity()) return;
-            orders.from = get("orders-from").value;
-            orders.to = get("orders-to").value;
+            const from = get("orders-from").value;
+            const to = get("orders-to");
+            const feedback = get("order-date-error");
+            const reversed = Boolean(from && to.value && from > to.value);
+            feedback.textContent = reversed ? "The end date must be on or after the start date." : "";
+            ui.setFieldError(to, feedback, reversed);
+            if (reversed) { to.focus(); return; }
+            orders.from = from;
+            orders.to = to.value;
             orders.page = 1;
+            get("order-date-summary").textContent = from || to.value ? " · Applied" : "";
             return refresh();
         },
         plan(form, id) {
@@ -491,8 +493,17 @@
         filterTimer = setTimeout(() => refresh(), event.target.type === "search" ? 220 : 0);
     }
 
-    page.addEventListener("input", (event) => { if (event.target.type === "search") filterChanged(event); });
-    page.addEventListener("change", (event) => { if (event.target.tagName === "SELECT") filterChanged(event); });
+    page.addEventListener("input", (event) => {
+        if (event.target.type === "search") filterChanged(event);
+        if (event.target.closest(".order-date-filters")) ui.setFieldError(get("orders-to"), get("order-date-error"), false);
+    });
+    page.addEventListener("change", (event) => {
+        if (event.target.id === "orders-status") {
+            orders.status = event.target.value;
+            orders.page = 1;
+            refresh();
+        } else if (event.target.tagName === "SELECT") filterChanged(event);
+    });
     dialog.addEventListener("close", () => {
         ++dialogRequest;
         if (document.activeElement === document.body) focusHeading();

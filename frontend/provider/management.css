@@ -41,6 +41,8 @@
 .book-identity { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; }
 .book-identity > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .manage-cover { display: grid; place-items: center; inline-size: 2.8rem; block-size: 3.6rem; flex: none; object-fit: cover; border-radius: var(--radius-sm); }
+img.manage-cover { object-fit: contain; background: var(--neutral); }
+#cover-preview .manage-cover { inline-size: 4.5rem; block-size: 6rem; }
 .cover-fallback { background: var(--rose); color: var(--rose-ink); border: 1px solid var(--border); }
 .manage-facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block: var(--space-3); }
 .manage-facts > div { min-inline-size: 0; }
