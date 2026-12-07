@@ -27,7 +27,7 @@
     }
 
     function fieldValue(field) {
-        return field === password || field === confirmation ? field.value : field.value.trim();
+        return field === password || field === confirmation ? field.value : ui.trimText(field.value);
     }
 
     function fieldError(field) {
@@ -36,11 +36,12 @@
         if (field.validity.typeMismatch) return "Enter a valid email address.";
         const maximum = textLimits[field.id];
         if (maximum && Array.from(value).length > maximum) return "Shorten this value.";
+        if (maximum && ui.invalidText(value)) return "Enter valid text without unsupported control characters.";
         if (field.id === "student-id" && value.includes("@")) return "Enter a student ID without an @ sign.";
         if (field === secret && !/^[0-9a-f]{64}$/.test(value)) return "Enter the 64-character activation code.";
         if (field === password && mode !== "login") {
             const length = Array.from(value).length;
-            if (length < 15 || length > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(value)) {
+            if (length < 15 || length > 256 || ui.invalidText(value)) {
                 return "Use 15 to 256 characters without control characters.";
             }
         }

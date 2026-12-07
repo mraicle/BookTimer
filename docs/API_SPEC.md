@@ -27,12 +27,14 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | GET, PATCH /api/profile/appearance | Signed in | Get or set `appearance` to `light`, `dark`, or `system`. |
 | GET /api/books | Signed in | active listings by default; management can include archived books; see the catalog API filters below |
 | GET /api/books/{id} | Signed in | book details; management and students with their own matching plan or order can see archived detail |
+| GET /api/books/{id}/cover/{version} | Signed in | current cover with the book detail access rules |
 | POST /api/provider/books | Management | title, author, priceCentavos, stockOnHand, optional metadata/restockDate |
 | PATCH /api/provider/books/{id} | Management | partial update of catalog metadata or price |
 | POST /api/provider/books/{id}/stock | Management | new physical count, reason; checks reservations |
 | PATCH /api/provider/books/{id}/restock | Management | restockDate (nullable) |
 | POST /api/provider/books/{id}/archive | Management | archive (reason); preserves history |
 | POST /api/provider/books/{id}/restore | Management | restore listing |
+| PUT, DELETE /api/provider/books/{id}/cover | Management | upload, replace, or remove a normalized PNG cover |
 | GET /api/study-plans | Student | own plans + computed C++ recommendations |
 | POST /api/study-plans | Student | bookId, deadlineDate, studyDays, confirmedExtensionDays, extensionNote |
 | GET /api/study-plans/{id} | Student who owns the plan | plan inputs, linked book summary, and current recommendation |
@@ -61,7 +63,7 @@ Management access below means an active Provider or Owner. Capitalized Owner ref
 | POST /api/owner/staff/{id}/access | Owner | disable, restore or revoke a staff account |
 | POST /api/auth/staff/activate | Invited Provider | activate through email, invitation secret and new account credentials |
 
-Optional later: actual cover upload, restock subscriptions, announcements, account recovery. Document contracts before implementation; no nonfunctional controls in real mode. `/api/database` remains isolated Phase 0 smoke test only, not public production API.
+Optional later: restock subscriptions, announcements, account recovery. Document contracts before implementation; no nonfunctional controls in real mode. `/api/database` remains isolated Phase 0 smoke test only, not public production API.
 
 ## Phase 6B account API
 
@@ -124,7 +126,13 @@ Search and exact text filters compare ASCII letters case-insensitively using SQL
 - A `restockDate` represents a valid `YYYY-MM-DD` civil date in Asia/Manila. Past estimates are allowed so staff can review or clear them. Setting a date records an estimate and leaves physical and reserved counts intact.
 - Invalid fields, unsupported request fields or list parameters, and malformed numeric book IDs return `422 VALIDATION_ERROR`. Bad JSON or duplicate JSON keys return `400 BAD_REQUEST`. An unauthenticated or disabled account receives `401 AUTH_REQUIRED`. A role denial, failed origin check or failed CSRF check returns `403`. Reducing stock below reservations returns `409 STOCK_BELOW_RESERVED`. Oversized JSON returns `413` and an unsupported content type returns `415`.
 
-The cover API is deferred. `coverUrl` is `null` and the approved frontend placeholder is the fallback. The catalog accepts metadata only, including for records that already have a stored `cover_path`.
+## Phase 7E book covers
+
+- Management sends `PUT /api/provider/books/{id}/cover` with `Content-Type: image/png` and raw PNG bytes. The limit is 5,000,000 bytes and 2048 pixels on either axis. `DELETE` on the same route accepts an empty body. Both use the existing session, role, origin, and CSRF checks and return the current book in `data`. Normal catalog JSON writes reject cover paths and upload bytes.
+- `coverUrl` is either null or a same-origin versioned URL at `GET /api/books/{id}/cover/{version}`. It uses the same access rules as book detail, including the archived-book exception for Students with a linked plan or order. Missing and superseded images return 404. The browser falls back to the approved placeholder. Image responses use `image/png`, `nosniff`, same-origin resource policy, and `no-store`.
+- The server validates PNG framing and CRCs, checks dimensions before decoding, and re-encodes pixel data and transparency as a normalized still PNG. Metadata and the original filename are excluded from persisted files. The application accepts one decode at a time. Crow also stops buffering request bodies above the 6,000,000-byte transport ceiling before route dispatch.
+- A replacement uses a new server-generated token. After the normalized file is written, SQLite updates the reference and records a cover audit event in one transaction. Failed writes keep the previous reference. Successful replacement or removal retires the previous file after commit. Archiving leaves the cover and all history intact.
+- Live text controls count Unicode scalar values, matching server limits. Outer ASCII spaces are trimmed from profile and other text fields. Passwords retain their entered characters. Multiline fields count normalized line endings as single characters where the endpoint accepts them.
 
 ## Phase 6D study-plan API
 

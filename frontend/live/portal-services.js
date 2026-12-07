@@ -75,7 +75,7 @@
             const person = account();
             const student = person.role === "student";
             const keys = student ? Object.keys(editable) : ["fullName"];
-            body.innerHTML = form("profile", "Profile", keys.map((key) => field(key, editable[key][0], `required maxlength="${editable[key][1]}" value="${escape(person[key])}"`)).join("") +
+            body.innerHTML = form("profile", "Profile", keys.map((key) => field(key, editable[key][0], `required data-text-limit="${editable[key][1]}" value="${escape(person[key])}"`)).join("") +
                 field("email", "Email address", `readonly value="${escape(person.email)}"`) +
                 (student ? field("studentId", "Student ID", `readonly value="${escape(person.studentId)}"`) : ""), "Save profile") +
                 form("password", "Change password", '<p class="muted">Use 15 to 256 characters. A successful change signs you out on all devices.</p>' +
@@ -115,14 +115,14 @@
             ui.announce(feedback, "Saving…");
             try {
                 if (kind === "profile") {
-                    const patch = Object.fromEntries(Object.keys(editable).filter((key) => key in values).map((key) => [key, values[key].trim()]));
+                    const patch = Object.fromEntries(Object.keys(editable).filter((key) => key in values).map((key) => [key, ui.trimText(values[key])]));
                     const result = await api.request("/api/profile", { method: "PATCH", body: patch });
                     saved(result.account);
                 } else if (kind === "password") {
                     const { currentPassword, newPassword, confirmPassword } = values;
                     if (newPassword !== confirmPassword) throw new Error("Enter the same new password in both fields.");
                     const size = Array.from(newPassword).length;
-                    if (size < 15 || size > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(newPassword)) throw new Error("Use 15 to 256 characters without control characters.");
+                    if (size < 15 || size > 256 || ui.invalidText(newPassword)) throw new Error("Use 15 to 256 characters without control characters.");
                     await api.changePassword({ currentPassword, newPassword });
                 } else {
                     const checkbox = form.querySelector('[type="checkbox"]');

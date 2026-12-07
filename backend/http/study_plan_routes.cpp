@@ -158,13 +158,14 @@ wvalue recommendation_json(const SessionRequest& session, const plans::Plan& pla
 
 wvalue plan_json(const SessionRequest& session, const plans::Plan& plan, const catalog::Book& book, orders::Time now) {
     auto recommendation = recommendation_json(session, plan, book, now);
+    const auto cover = catalog::cover_url(book);
     return wvalue{{"id", plan.id}, {"bookId", plan.book_id}, {"deadlineDate", plan.fields.deadline_date},
                   {"studyDays", plan.fields.study_days}, {"confirmedExtensionDays", plan.fields.confirmed_extension_days},
                   {"extensionNote", plan.fields.extension_note.empty() ? wvalue(nullptr) : wvalue(plan.fields.extension_note)},
                   {"createdAt", plan.created_at}, {"updatedAt", plan.updated_at},
                   {"book", wvalue{{"id", book.id}, {"title", book.details.title}, {"author", book.details.author},
                                    {"available", book.available()}, {"stockStatus", book.stock_status()},
-                                   {"archived", book.archived()}, {"coverUrl", nullptr}}},
+                                   {"archived", book.archived()}, {"coverUrl", cover.empty() ? wvalue(nullptr) : wvalue(cover)}}},
                   {"recommendation", std::move(recommendation)}};
 }
 

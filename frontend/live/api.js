@@ -23,14 +23,15 @@
         if (ended) throw new ApiError(401, { code: "AUTH_REQUIRED" });
         const headers = { Accept: "application/json" };
         if (boundAccount !== null) headers["X-BookTimer-Account"] = String(boundAccount);
-        if (body !== undefined) headers["Content-Type"] = "application/json";
+        const binary = body instanceof Blob;
+        if (body !== undefined) headers["Content-Type"] = binary ? body.type : "application/json";
         if (token) headers["X-CSRF-Token"] = token;
         let response;
         try {
             response = await fetch(url, {
                 method, headers, credentials: "same-origin", cache: "no-store", redirect: "error",
                 signal: AbortSignal.timeout(12000),
-                body: body === undefined ? undefined : JSON.stringify(body),
+                body: binary || body === undefined ? body : JSON.stringify(body),
             });
         } catch {
             throw new ApiError(0);

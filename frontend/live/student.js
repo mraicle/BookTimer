@@ -46,8 +46,8 @@
     }
 
     async function catalogResults(generation, target, foreground) {
-        const parameters = { page: catalogPage, pageSize: student.pageSize, q: catalog.query.trim(),
-            availability: catalog.available, course: catalog.course.trim(), sort: catalog.sort };
+        const parameters = { page: catalogPage, pageSize: student.pageSize, q: ui.trimText(catalog.query),
+            availability: catalog.available, course: ui.trimText(catalog.course), sort: catalog.sort };
         const hadFocus = target.contains(document.activeElement);
         if (foreground) {
             student.data.catalogState = "loading";
@@ -351,7 +351,7 @@
             });
         },
         "confirm-cancel"(id, trigger) {
-            open("Cancel this order?", `<form class="student-form" data-form="cancel" data-id="${id}"><p>The order will remain in history and no payment will be due.</p><div class="field"><label for="cancel-reason">Reason (optional)</label><input id="cancel-reason" type="text" maxlength="400"></div><p class="field-error" data-form-error role="status"></p><div class="dialog-actions">${views.button("Keep order", "order-details", id)}<button class="button button-danger" type="submit">Cancel order</button></div></form>`, trigger);
+            open("Cancel this order?", `<form class="student-form" data-form="cancel" data-id="${id}"><p>The order will remain in history and no payment will be due.</p><div class="field"><label for="cancel-reason">Reason (optional)</label><input id="cancel-reason" type="text" data-text-limit="400"></div><p class="field-error" data-form-error role="status"></p><div class="dialog-actions">${views.button("Keep order", "order-details", id)}<button class="button button-danger" type="submit">Cancel order</button></div></form>`, trigger);
         },
         async "sign-out"() {
             await api.signOut();
@@ -400,7 +400,7 @@
         plan(form, id) {
             return writeForm(form, () => {
                 const plan = { deadlineDate: get("plan-deadline").value, studyDays: get("plan-study").valueAsNumber,
-                    confirmedExtensionDays: get("plan-extension").valueAsNumber, extensionNote: get("plan-note").value.trim() };
+                    confirmedExtensionDays: get("plan-extension").valueAsNumber, extensionNote: ui.trimText(get("plan-note").value) };
                 if (!id) plan.bookId = Number(get("plan-book").value);
                 return api.request(id ? `/api/study-plans/${id}` : "/api/study-plans", { method: id ? "PATCH" : "POST", body: plan });
             }, () => {
@@ -417,7 +417,7 @@
             });
         },
         cancel(form, id) {
-            return writeForm(form, () => api.request(`/api/orders/${id}/cancel`, { method: "POST", body: { reason: get("cancel-reason").value.trim() } }), (order) => {
+            return writeForm(form, () => api.request(`/api/orders/${id}/cancel`, { method: "POST", body: { reason: ui.trimText(get("cancel-reason").value) } }), (order) => {
                 if (form.isConnected && dialog.open) showOrder(order);
                 refresh();
                 notify("Order cancelled. Its details remain in your order history.");
@@ -482,7 +482,7 @@
     });
 
     function filterChanged(event) {
-        if (!event.target.closest("#catalog-filters")) return;
+        if (!event.target.closest("#catalog-filters") || event.isComposing || !event.target.reportValidity()) return;
         catalog = { query: get("book-search").value, available: get("availability").value,
             course: get("book-course").value, sort: get("book-sort").value };
         catalogPage = 1;

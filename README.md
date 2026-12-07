@@ -484,3 +484,19 @@ Build with the [Phase 7A instructions](#phase-7a-live-authentication) and leave 
 ```powershell
 python -B tests/frontend/check_live_account.py .\build\booktimer.exe --screenshots frontend/build/live-account
 ```
+
+## Phase 7E book covers
+
+The build requires libpng 1.6.59. The approved Windows package is MSYS2 UCRT64 `mingw-w64-ucrt-x86_64-libpng` `1.6.59-2`, licensed under the PNG Reference Library License v2. It uses UCRT64 zlib. Windows distribution needs the libpng and zlib runtime DLLs and their license notices. Linux builds need compatible libpng development and runtime packages. [MSYS2 package](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-libpng?repo=ucrt64) · [libpng license](https://raw.githubusercontent.com/pnggroup/libpng/v1.6.59/LICENSE)
+
+In **Inventory**, open **Add book** or **Edit book** and select a PNG cover. The editor previews the selection. Save the book to upload it, or select **Remove existing cover** and save. The approved placeholder appears when a cover is absent.
+
+The server stores covers in `%LOCALAPPDATA%\BookTimer\covers` on Windows and the user data directory on Linux. To isolate a manual review, set `BOOKTIMER_COVER_DIR` to a fresh private directory alongside the temporary database before starting the server. Use a directory writable by BookTimer and inaccessible to other users and services. Back up the SQLite database and the cover directory together with the server stopped. If a crash interrupts cleanup, an unreferenced file can remain in that directory.
+
+Build first and leave port 8081 free. Run regression suites and the live cover review from the repository root. The live review creates its own temporary database and cover directory, restarts the server, and saves screenshots under the ignored build directory.
+
+```powershell
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+python -B tests/frontend/check_live_covers.py .\build\booktimer.exe --screenshots frontend/build/live-covers
+```

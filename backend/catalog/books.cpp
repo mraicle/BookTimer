@@ -1,4 +1,5 @@
 #include "catalog/books.hpp"
+#include "auth/security.hpp"
 #include "notifications/notifications.hpp"
 
 #include <tuple>
@@ -7,7 +8,7 @@ namespace booktimer::catalog {
 namespace {
 
 constexpr char columns[] = "id, title, author, price_centavos, isbn, publisher, edition, subject, course, year_level, description, "
-                           "stock_on_hand, reserved_stock, restock_date, archived_at, created_at, updated_at, archived_at IS NOT NULL";
+                           "stock_on_hand, reserved_stock, restock_date, archived_at, created_at, updated_at, archived_at IS NOT NULL, cover_path";
 constexpr char base_filter[] = " FROM books WHERE "
     "(?1 = '' OR instr(lower(title), lower(?1)) > 0 OR instr(lower(author), lower(?1)) > 0 "
     "OR instr(lower(coalesce(subject, '')), lower(?1)) > 0) "
@@ -20,7 +21,7 @@ Book read_book(const Statement& row) {
     return {row.integer(0),
             {row.text(1), row.text(2), row.integer(3), row.text(4), row.text(5), row.text(6),
              row.text(7), row.text(8), row.text(9), row.text(10)},
-            row.integer(11), row.integer(12), row.text(13), std::move(archived_at), row.text(15), row.text(16)};
+            row.integer(11), row.integer(12), row.text(13), std::move(archived_at), row.text(15), row.text(16), row.text(18)};
 }
 
 Book saved_book(const Database& db, std::int64_t id) {
@@ -80,6 +81,21 @@ const char* Book::stock_status() const {
     if (archived()) return "archived";
     if (available() == 0) return "out-of-stock";
     return available() <= low_stock_threshold ? "low-stock" : "in-stock";
+}
+
+std::string cover_url(const Book& book) {
+    if (!auth::valid_token(book.cover_token)) return {};
+    return "/api/books/" + std::to_string(book.id) + "/cover/" + book.cover_token;
+}
+
+Book set_cover(const Database& db, std::int64_t actor, const Book& book, std::string_view token) {
+    if (book.cover_token == token) return book;
+    auto update = db.prepare("UPDATE books SET cover_path = NULLIF(?1,''), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?2;");
+    update.bind(1, token);
+    update.bind(2, book.id);
+    update.step();
+    record(db, book.id, actor, "ADJUST", 0, {}, token.empty() ? "{\"kind\":\"cover_removed\"}" : "{\"kind\":\"cover_saved\"}");
+    return saved_book(db, book.id);
 }
 
 BookPage list_books(const Database& db, const BookFilter& filter) {

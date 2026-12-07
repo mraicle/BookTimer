@@ -18,7 +18,23 @@ FetchContent_Declare(Crow
 )
 FetchContent_MakeAvailable(Crow)
 
+# Crow 1.3.5 buffers request bodies before dispatch. Add a transport ceiling
+# to the generated include without modifying the separate Phase 0 checkout.
+FetchContent_GetProperties(Crow SOURCE_DIR booktimer_crow_source)
+set(booktimer_crow_parser "${booktimer_crow_source}/include/crow/parser.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${booktimer_crow_parser}")
+file(READ "${booktimer_crow_parser}" crow_parser_source)
+string(REPLACE "self->req.body.insert(self->req.body.end(), at, at + length);"
+    "if (length > 6'000'000 - self->req.body.size()) return 1;\n            self->req.body.insert(self->req.body.end(), at, at + length);"
+    bounded_crow_parser "${crow_parser_source}")
+if(bounded_crow_parser STREQUAL crow_parser_source)
+    message(FATAL_ERROR "Verify BookTimer's request-body limit against this Crow parser.")
+endif()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/crow/parser.h" CONTENT "${bounded_crow_parser}" @ONLY)
+configure_file("${booktimer_crow_source}/include/crow.h" generated/crow.h COPYONLY)
+
 find_package(SQLite3 3.37 REQUIRED)
+find_package(PNG 1.6.59 EXACT REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(Sodium REQUIRED IMPORTED_TARGET libsodium=1.0.22)
 if(TARGET SQLite3::SQLite3)
@@ -27,7 +43,7 @@ else()
     set(SQLITE_TARGET SQLite::SQLite3)
 endif()
 
-# Compile only these reviewed files into the executable. HTTP requests never read the filesystem.
+# Compile reviewed frontend assets into the executable. Book covers have a separate authenticated route.
 function(read_booktimer_file variable file)
     set(path "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
@@ -90,14 +106,14 @@ target_include_directories(booktimer_scheduler PUBLIC backend)
 target_compile_features(booktimer_scheduler PUBLIC cxx_std_20)
 
 add_executable(booktimer backend/main.cpp backend/config.cpp backend/auth/provision.cpp
-    backend/catalog/books.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
+    backend/catalog/books.cpp backend/catalog/covers.cpp backend/http/routes.cpp backend/http/auth_routes.cpp
     backend/http/request_support.cpp backend/http/page_routes.cpp backend/http/catalog_routes.cpp backend/http/study_plan_routes.cpp
     backend/scheduler/study_plans.cpp backend/orders/orders.cpp backend/orders/pickups.cpp backend/http/order_routes.cpp
     backend/auth/staff.cpp backend/management/management.cpp backend/http/service_support.cpp
     backend/http/staff_routes.cpp backend/http/notification_routes.cpp backend/http/management_routes.cpp)
 target_include_directories(booktimer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(booktimer PRIVATE CROW_DISABLE_STATIC_DIR)
-target_link_libraries(booktimer PRIVATE booktimer_auth booktimer_scheduler Crow::Crow)
+target_link_libraries(booktimer PRIVATE booktimer_auth booktimer_scheduler Crow::Crow PNG::PNG)
 if(WIN32)
     target_link_libraries(booktimer PRIVATE ws2_32 mswsock)
 endif()
@@ -130,6 +146,9 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/order_api_test.py" "$<TARGET_FILE:booktimer>")
         add_test(NAME management_api COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/management_api_test.py" "$<TARGET_FILE:booktimer>")
+        add_test(NAME cover_api COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/cover_api_test.py" "$<TARGET_FILE:booktimer>")
+        set_tests_properties(cover_api PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
         set_tests_properties(authentication_security authentication_api catalog_api study_plan_api order_api management_api PROPERTIES TIMEOUT 90)
     else()
         message(STATUS "Python interpreter unavailable. Skipping the HTTP integration test.")

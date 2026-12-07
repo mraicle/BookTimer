@@ -1,12 +1,14 @@
 #include "http/catalog_routes.hpp"
 #include "auth/security.hpp"
 #include "catalog/books.hpp"
+#include "catalog/covers.hpp"
 #include "config.hpp"
 #include "http/request_support.hpp"
 #include "scheduler/schedule.hpp"
 
 #include <algorithm>
 #include <limits>
+#include <mutex>
 #include <set>
 
 namespace booktimer {
@@ -135,7 +137,7 @@ wvalue book_json(const Book& book, bool management) {
                   {"publisher", nullable(details.publisher)}, {"edition", nullable(details.edition)},
                   {"subject", nullable(details.subject)}, {"course", nullable(details.course)},
                   {"yearLevel", nullable(details.year_level)}, {"description", nullable(details.description)},
-                  {"coverUrl", nullptr}, {"restockDate", nullable(book.restock_date)}, {"available", book.available()},
+                  {"coverUrl", nullable(cover_url(book))}, {"restockDate", nullable(book.restock_date)}, {"available", book.available()},
                   {"stockStatus", book.stock_status()}, {"archived", book.archived()},
                   {"createdAt", book.created_at}, {"updatedAt", book.updated_at}};
     if (management) {
@@ -154,6 +156,11 @@ Book require_book(const Database& db, std::string_view id) {
     auto book = find_book(db, positive_number(id, "id", std::numeric_limits<std::int64_t>::max()));
     if (!book) book_not_found();
     return std::move(*book);
+}
+
+void require_visible(const SessionRequest& session, const Book& book) {
+    if (book.archived() && !auth::permits(session.account, auth::Access::management) &&
+        !has_student_reference(session.database, session.account.id, book.id)) book_not_found();
 }
 
 template <typename Operation>
@@ -191,13 +198,65 @@ void add_catalog_routes(crow::SimpleApp& app, const Config& config) {
             SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated, req);
             const bool management = auth::permits(session.account, auth::Access::management);
             const auto book = require_book(session.database, id);
-            if (book.archived() && !management && !has_student_reference(session.database, session.account.id, book.id)) {
-                book_not_found();
-            }
+            require_visible(session, book);
             session.transaction.commit();
             return http::success(book_json(book, management));
         });
     });
+    CROW_ROUTE(app, "/api/books/<string>/cover/<string>")([&config, origin](const crow::request& req, std::string id, std::string token) {
+        return http::checked_request(origin, req, [&] {
+            SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated, req);
+            const auto book = require_book(session.database, id);
+            require_visible(session, book);
+            if (book.cover_token != token || !auth::valid_token(token)) book_not_found();
+            auto png = read_cover(config.cover_directory, token);
+            if (!png) book_not_found();
+            session.transaction.commit();
+            auto response = http::safe_response(crow::response(std::move(*png)));
+            response.set_header("Content-Type", "image/png");
+            response.set_header("Cross-Origin-Resource-Policy", "same-origin");
+            return response;
+        });
+    });
+    CROW_ROUTE(app, "/api/provider/books/<string>/cover").methods(HTTPMethod::Put, HTTPMethod::Delete)(
+        [&config, origin](const crow::request& req, std::string id) {
+            return http::checked_request(origin, req, [&] {
+                const auto token = http::protected_token(origin, req, true);
+                if (req.method == HTTPMethod::Delete) {
+                    SessionRequest session(config, token, auth::Access::management, req);
+                    if (!req.body.empty()) throw RequestError{400, "BAD_REQUEST", "Cover removal does not accept a body."};
+                    const auto book = require_book(session.database, id);
+                    const auto updated = set_cover(session.database, session.account.id, book, {});
+                    session.transaction.commit();
+                    discard_cover(config.cover_directory, book.cover_token);
+                    return http::success(book_json(updated, true));
+                }
+
+                {
+                    SessionRequest session(config, token, auth::Access::management, req);
+                    require_book(session.database, id);
+                    session.transaction.commit();
+                }
+                if (req.body.size() > max_cover_upload) throw RequestError{413, "BODY_TOO_LARGE", "Choose a PNG up to 5 MB."};
+                if (req.headers.count("Content-Type") != 1 || req.get_header_value("Content-Type") != "image/png") {
+                    throw RequestError{415, "UNSUPPORTED_MEDIA_TYPE", "Upload a PNG image."};
+                }
+                static std::mutex cover_work;
+                std::unique_lock lock(cover_work, std::try_to_lock);
+                if (!lock) throw RequestError{429, "COVER_BUSY", "Another cover is being processed. Try again shortly."};
+                std::string png;
+                try { png = normalize_cover(req.body); }
+                catch (const InvalidCover& error) { invalid("cover", error.what()); }
+                StagedCover staged(config.cover_directory, png);
+                SessionRequest session(config, token, auth::Access::management, req);
+                const auto book = require_book(session.database, id);
+                const auto updated = set_cover(session.database, session.account.id, book, staged.token());
+                session.transaction.commit();
+                staged.keep();
+                discard_cover(config.cover_directory, book.cover_token);
+                return http::success(book_json(updated, true));
+            });
+        });
     CROW_ROUTE(app, "/api/provider/books").methods(HTTPMethod::Post)([&config, origin](const crow::request& req) {
         return http::checked_request(origin, req, [&] {
             SessionRequest session(config, http::protected_token(origin, req, true), auth::Access::management, req);
@@ -261,6 +320,7 @@ const char* catalog_allowed_methods(std::string_view path) {
     const auto action = path.find('/', prefix.size() + 1);
     if (action == std::string_view::npos) return "PATCH, OPTIONS";
     const auto suffix = path.substr(action);
+    if (suffix == "/cover") return "PUT, DELETE, OPTIONS";
     return suffix == "/restock" ? "PATCH, OPTIONS" : "POST, OPTIONS";
 }
 

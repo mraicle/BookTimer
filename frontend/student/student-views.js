@@ -25,9 +25,11 @@
     const link = (label, path, tone = "outline") => `<a class="button button-${tone}" href="#${path}">${label}</a>`;
     const title = (heading, detail, actions = "") => `<header class="view-heading"><div><h1 tabindex="-1">${heading}</h1>${detail ? `<p>${detail}</p>` : ""}</div>${actions ? `<div class="button-row">${actions}</div>` : ""}</header>`;
     const empty = (heading, message, action = "") => `<div class="card state-card student-empty"><span class="state-icon" aria-hidden="true"><span class="book-mark"></span></span><h3>${heading}</h3><p class="muted">${message}</p>${action}</div>`;
-    const cover = (book) => !live && book.coverUrl
-        ? `<img class="book-cover" src="${html(book.coverUrl)}" alt="" loading="lazy">`
-        : `<div class="book-cover cover-${html(book.cover || "rose")}" aria-hidden="true"><div class="cover-book"><span>${html(book.mark || "✦")}</span></div></div>`;
+    function cover(book) {
+        const shown = live ? window.BookTimerComponents.isCoverUrl(book.coverUrl) : Boolean(book.coverUrl);
+        const image = shown ? `<img class="book-cover" src="${html(book.coverUrl)}" alt="" loading="lazy" data-cover-image>` : "";
+        return image + `<div class="book-cover cover-${html(book.cover || "rose")}" aria-hidden="true" data-cover-fallback ${shown ? "hidden" : ""}><div class="cover-book"><span>${html(book.mark || "✦")}</span></div></div>`;
+    }
     const adviceLabel = (plan) => plan.action === "BUY_BY" ? `Buy by ${date(plan.latestBuy)}` : advice[plan.action][0];
     const adviceBadge = (plan) => plan.fulfillment?.hasTimelyScheduledReservation
         ? badge("Timely pickup scheduled", "ready", "✓")
@@ -70,9 +72,9 @@
         const courses = [...new Set(api.data.books.filter((book) => !book.archived).map((book) => book.course))];
         return title("Book catalog", "Find titles, check available copies, and plan when to buy.", link("View cart", "cart")) +
             `<form class="card catalog-filters${live ? " live-catalog-filters" : ""}" id="catalog-filters" role="search">
-                <div class="field"><label for="book-search">${live ? "Search by title, author, or subject" : "Search by title or author"}</label><input id="book-search" type="search" placeholder="Search books" autocomplete="off" maxlength="150"></div>
+                <div class="field"><label for="book-search">${live ? "Search by title, author, or subject" : "Search by title or author"}</label><input id="book-search" type="search" placeholder="Search books" autocomplete="off" ${live ? 'data-text-limit="150"' : 'maxlength="150"'}></div>
                 <div class="field"><label for="availability">Availability</label><select id="availability"><option value="all">Any availability</option>${live ? '<option value="in-stock">In stock</option><option value="low-stock">Low stock</option><option value="out-of-stock">Out of stock</option>' : '<option value="in">In stock</option><option value="out">Out of stock</option>'}</select></div>
-                <div class="field"><label for="book-course">Course</label>${live ? '<input id="book-course" type="search" placeholder="Any course" maxlength="120" list="catalog-courses"><datalist id="catalog-courses"></datalist>' : `<select id="book-course"><option value="">All courses</option>${courses.map((course) => `<option>${html(course)}</option>`).join("")}</select>`}</div>
+                <div class="field"><label for="book-course">Course</label>${live ? '<input id="book-course" type="search" placeholder="Any course" data-text-limit="120" list="catalog-courses"><datalist id="catalog-courses"></datalist>' : `<select id="book-course"><option value="">All courses</option>${courses.map((course) => `<option>${html(course)}</option>`).join("")}</select>`}</div>
                 ${live ? '<div class="field"><label for="book-sort">Sort by</label><select id="book-sort"><option value="title">Title</option><option value="newest">Newest</option><option value="price-asc">Price, low to high</option><option value="price-desc">Price, high to low</option></select></div>' : ""}
             </form><div id="catalog-results" aria-busy="false"></div>`;
     }
@@ -135,7 +137,7 @@
             ${plan.id ? `<p><strong>${html(selectedBook.title)}</strong></p>` : `<div class="field"><label for="plan-book">Book</label><select id="plan-book" required><option value="">Choose a book</option>${candidates.map((book) => `<option value="${book.id}" ${book.id === plan.bookId ? "selected" : ""}>${html(book.title)}</option>`).join("")}</select></div>`}
             <div class="field"><label for="plan-deadline">Academic deadline</label><input id="plan-deadline" type="date" min="1900-01-01" max="2099-12-31" value="${html(plan.deadlineDate)}" required></div>
             <div class="field-pair"><div class="field"><label for="plan-study">Required study days</label><input id="plan-study" type="number" inputmode="numeric" min="0" max="10000" value="${plan.studyDays ?? 0}" required></div><div class="field"><label for="plan-extension">Confirmed extension days</label><input id="plan-extension" type="number" inputmode="numeric" min="0" max="10000" value="${plan.confirmedExtensionDays ?? 0}" required></div></div>
-            <div class="field"><label for="plan-note">Extension note (optional)</label><input id="plan-note" type="text" maxlength="240" value="${html(plan.extensionNote)}"><small class="muted">${live ? "Record only extensions already confirmed outside BookTimer. " : ""}Enter 0 extension days if the deadline already includes the extension.</small></div>
+            <div class="field"><label for="plan-note">Extension note (optional)</label><input id="plan-note" type="text" ${live ? 'data-text-limit="240"' : 'maxlength="240"'} value="${html(plan.extensionNote)}"><small class="muted">${live ? "Record only extensions already confirmed outside BookTimer. " : ""}Enter 0 extension days if the deadline already includes the extension.</small></div>
             <p class="field-error" data-form-error role="status"></p><div class="dialog-actions"><button class="button button-outline" type="button" data-dialog-close>Cancel</button><button class="button button-primary" type="submit">Save plan</button></div></form>`;
     }
 

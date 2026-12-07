@@ -8,6 +8,18 @@
 namespace booktimer {
 namespace {
 
+std::filesystem::path cover_directory() {
+#ifdef _WIN32
+    if (const auto* path = _wgetenv(L"BOOKTIMER_COVER_DIR"); path && *path) return path;
+    if (const auto* local = _wgetenv(L"LOCALAPPDATA"); local && *local) return std::filesystem::path(local) / "BookTimer" / "covers";
+#else
+    if (const auto* path = std::getenv("BOOKTIMER_COVER_DIR"); path && *path) return path;
+    if (const auto* data = std::getenv("XDG_DATA_HOME"); data && *data) return std::filesystem::path(data) / "booktimer" / "covers";
+    if (const auto* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".local" / "share" / "booktimer" / "covers";
+#endif
+    throw std::invalid_argument("Set BOOKTIMER_COVER_DIR to a private cover storage directory.");
+}
+
 unsigned bounded_setting(const char* name, unsigned fallback, unsigned maximum, const char* error) {
     const auto* value = std::getenv(name);
     if (!value) return fallback;
@@ -35,6 +47,7 @@ Config configuration_from_environment() {
         throw std::invalid_argument("BOOKTIMER_DB_PATH must point to a persistent file.");
     }
     config.database_path = std::filesystem::absolute(config.database_path);
+    config.cover_directory = std::filesystem::absolute(cover_directory());
 
     config.port = static_cast<std::uint16_t>(bounded_setting("BOOKTIMER_PORT", config.port, 65535,
         "BOOKTIMER_PORT must be a number between 1 and 65535."));

@@ -33,6 +33,7 @@ struct Book {
     std::optional<std::string> archived_at;
     std::string created_at;
     std::string updated_at;
+    std::string cover_token;
 
     std::int64_t available() const { return stock_on_hand - reserved_stock; }
     bool archived() const { return archived_at.has_value(); }
@@ -65,6 +66,8 @@ struct StockConflict {};
 BookPage list_books(const Database& db, const BookFilter& filter);
 std::optional<Book> find_book(const Database& db, std::int64_t id);
 bool has_student_reference(const Database& db, std::int64_t student_id, std::int64_t book_id);
+std::string cover_url(const Book& book);
+Book set_cover(const Database& db, std::int64_t actor, const Book& book, std::string_view token);
 
 // The caller holds the write transaction across authorization, mutation and audit.
 Book add_book(const Database& db, std::int64_t actor, const BookDetails& details,

@@ -98,10 +98,10 @@
     const accessLabels = { DISABLE: "Disable account", RESTORE: "Restore access", REVOKE: "Revoke access" };
     function accessForm(person, action) {
         const description = { DISABLE: "Existing sessions will be signed out.", RESTORE: "The account can sign in again. Older sessions remain revoked.", REVOKE: "Access is permanently revoked and existing sessions are signed out." }[action];
-        return form("access", person.id, `<p>${esc(person.email)} · ${description}</p>${textArea("reason", "Reason", "", true)}`, accessLabels[action], action === "RESTORE" ? "primary" : "danger", `data-target="${action}"`);
+        return form("access", person.id, `<p>${esc(person.email)} · ${description}</p>${textArea("reason", "Reason", "", true, false)}`, accessLabels[action], action === "RESTORE" ? "primary" : "danger", `data-target="${action}"`);
     }
 
-    const revokeInviteForm = (id) => form("revoke-invite", id, '<p>This code can no longer activate a Provider once it is revoked.</p>' + textArea("reason", "Reason", "", true), "Revoke invitation", "danger");
+    const revokeInviteForm = (id) => form("revoke-invite", id, '<p>This code can no longer activate a Provider once it is revoked.</p>' + textArea("reason", "Reason", "", true, false), "Revoke invitation", "danger");
     const inviteReceipt = (invitation) => `<p>Invitation issued for <strong>${esc(invitation.email)}</strong>. It expires ${stamp(invitation.expiresAt)} (Manila).</p><p>Share this code privately with the invited Provider. It is shown only here. The recipient can enter it with their invited email on <strong>/activate</strong>.</p><p><code id="invitation-code" class="invitation-code" tabindex="0" aria-label="One-time activation code"></code></p><div class="dialog-actions"><button class="button button-primary" type="button" data-dialog-close>Done</button></div>`;
 
     window.ManagementPanels = { loading, overview, records, pickups, studentDetails, reports, reportResults, settings, staff, inviteForm, accessLabels, accessForm, revokeInviteForm, inviteReceipt };

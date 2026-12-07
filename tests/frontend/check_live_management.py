@@ -116,7 +116,7 @@ def check_activation(owner, provider, test, owner_session, password):
     return email, provider_id, staff
 
 
-def inventory_book(page, test, owner_session, provider_session):
+def inventory_book(page, test, owner_session, provider_session, select_cover=None):
     management_go(page, "inventory")
     see(page, "#filter-results", "The catalog is empty")
     action(page, "add-book")
@@ -126,6 +126,8 @@ def inventory_book(page, test, owner_session, provider_session):
     page.click(".optional-fields summary")
     fill(page, "course", "Example Program")
     fill(page, "subject", "Fictional Lunar Studies")
+    if select_cover:
+        select_cover(page)
     submit(page, "book")
     see(page, ".inventory-list", "Fictional Atlas of Orbits")
     book = test.listing(provider_session)["data"][0]
@@ -198,7 +200,7 @@ def move(page, order, target, expected, reason=None):
 def schedule_in_browser(page, order, day, location, text="Bring your order reference"):
     action(page, "schedule", order)
     see(page, "#location")
-    assert page.js('document.getElementById("location").maxLength') == 160
+    assert page.js('Number(document.getElementById("location").dataset.textLimit)') == 160
     choose(page, "date", day.isoformat())
     choose(page, "time", "12:30")
     fill(page, "location", location)

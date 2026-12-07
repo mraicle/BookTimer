@@ -22,6 +22,7 @@
     let readingView = false;
     let writing = false;
     let editingBook;
+    let coverPreview;
     let personnel = [];
 
     function announce(message, toast = true) {
@@ -189,6 +190,7 @@
     }
 
     function open(title, contents, opener) {
+        releaseCoverPreview();
         get("management-dialog-title").textContent = title;
         body.innerHTML = contents;
         dialog.scrollTop = 0;
@@ -289,6 +291,61 @@
         return Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== (editingBook[key] ?? "")));
     }
 
+    function releaseCoverPreview() {
+        if (coverPreview) URL.revokeObjectURL(coverPreview);
+        coverPreview = undefined;
+    }
+
+    async function previewCover(input) {
+        releaseCoverPreview();
+        const file = input.files[0];
+        const form = input.form;
+        const feedback = get("cover-feedback");
+        const preview = get("cover-preview");
+        const remove = form.elements.removeCover;
+        preview.innerHTML = v.cover(editingBook || {});
+        if (remove) {
+            if (file) remove.checked = false;
+            remove.disabled = Boolean(file);
+        }
+        feedback.textContent = "";
+        input.setCustomValidity("");
+        if (!file) return;
+        input.setCustomValidity("Checking the cover image.");
+        feedback.textContent = "Checking the cover image…";
+        let url;
+        try {
+            if (file.size > 5000000) throw new Error("Choose a PNG up to 5 MB.");
+            const bytes = new Uint8Array(await file.slice(0, 24).arrayBuffer());
+            if (bytes.length !== 24 || ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)) {
+                throw new Error("Choose a valid PNG image.");
+            }
+            const header = new DataView(bytes.buffer);
+            const width = header.getUint32(16);
+            const height = header.getUint32(20);
+            if (!width || !height || width > 2048 || height > 2048) throw new Error("Cover dimensions must be between 1 and 2048 pixels on each side.");
+            url = URL.createObjectURL(file);
+            const image = new Image();
+            image.src = url;
+            image.className = "manage-cover";
+            image.alt = "Selected cover preview";
+            try { await image.decode(); }
+            catch { throw new Error("The PNG could not be opened."); }
+            if (!input.isConnected || input.files[0] !== file) return;
+            coverPreview = url;
+            input.setCustomValidity("");
+            feedback.textContent = "";
+            preview.replaceChildren(image);
+        } catch (error) {
+            if (input.isConnected && input.files[0] === file) {
+                input.setCustomValidity(error.message);
+                feedback.textContent = error.message;
+            }
+        } finally {
+            if (url && url !== coverPreview) URL.revokeObjectURL(url);
+        }
+    }
+
     function updated(result, message, display) {
         if (display) display(result);
         else dialog.close();
@@ -297,10 +354,35 @@
     }
 
     const forms = {
-        async book(id, _form, values) {
+        async book(id, form, values) {
             const changes = bookChanges(values, id);
-            if (!Object.keys(changes).length) { showBook(editingBook); return; }
-            const result = await api.request(id ? `/api/provider/books/${id}` : "/api/provider/books", { method: id ? "PATCH" : "POST", body: changes });
+            const file = get("cover-file").files[0];
+            let result = editingBook;
+            const savedMetadata = Object.keys(changes).length > 0;
+            if (savedMetadata) {
+                result = await api.request(id ? `/api/provider/books/${id}` : "/api/provider/books", { method: id ? "PATCH" : "POST", body: changes });
+                editingBook = result;
+                form.dataset.id = result.id;
+                if (!id) {
+                    for (const field of ["stockOnHand", "restockDate"]) form.elements[field].closest(".field").hidden = true;
+                    get("management-dialog-title").textContent = "Edit book";
+                }
+            }
+            if (file || values.removeCover) {
+                ui.announce(get("cover-feedback"), file ? "Uploading cover…" : "Removing cover…");
+                try {
+                    result = await api.request(`/api/provider/books/${result.id}/cover`, file
+                        ? { method: "PUT", body: file.slice(0, file.size, "image/png") } : { method: "DELETE" });
+                } catch (error) {
+                    get("cover-feedback").textContent = "";
+                    if (savedMetadata) {
+                        error.message = `Book details were saved. ${error.message}`;
+                        refresh();
+                    }
+                    throw error;
+                }
+            }
+            if (!savedMetadata && !file && !values.removeCover) { showBook(result); return; }
             updated(result, id ? "Book updated." : "Book added.", id ? showBook : null);
             if (!id) { filters.inventory = {}; rememberPage("inventory", 1); go("inventory"); }
         },
@@ -366,7 +448,7 @@
         const handler = forms[form.dataset.form];
         const ownerOnly = ["invite", "access", "revoke-invite"].includes(form.dataset.form);
         if (!handler || writing || (ownerOnly && account.role !== "owner") || !form.reportValidity()) return;
-        const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]));
+        const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, ui.trimText(String(value))]));
         const submit = form.querySelector('[type="submit"]');
         const buttons = dialog.querySelectorAll("button");
         writing = true;
@@ -432,17 +514,22 @@
     function changeFilter(control) {
         const key = control.id.slice(current.length + 1);
         if (!control.closest(".filter-bar") || !filterKeys[current]?.includes(key)) return;
-        (filters[current] ||= {})[key] = control.value.trim();
+        if (!control.reportValidity()) return;
+        (filters[current] ||= {})[key] = ui.trimText(control.value);
         rememberPage(current, 1);
         ++viewRequest;
         clearTimeout(filterTimer);
         filterTimer = setTimeout(() => refresh(), control.type === "search" ? 220 : 0);
     }
-    page.addEventListener("input", (event) => { if (event.target.type === "search") changeFilter(event.target); });
+    page.addEventListener("input", (event) => { if (!event.isComposing && event.target.type === "search") changeFilter(event.target); });
     page.addEventListener("change", (event) => { if (event.target.type !== "search") changeFilter(event.target); });
 
     dialog.addEventListener("cancel", (event) => { if (writing) event.preventDefault(); });
+    dialog.addEventListener("change", (event) => {
+        if (event.target.id === "cover-file") previewCover(event.target);
+    });
     dialog.addEventListener("close", () => {
+        releaseCoverPreview();
         ++dialogRequest;
         editingBook = null;
         body.replaceChildren();

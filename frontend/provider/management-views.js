@@ -35,12 +35,19 @@
     const stock = (book) => book.archived ? badge("Archived", "neutral", "−") : available(book) === 0 ? badge("Out of stock", "danger", "○") : (live ? book.stockStatus === "low-stock" : available(book) <= 5) ? badge("Low stock", "pending", "◐") : badge("In stock", "ready", "●");
     const metric = (label, value, tone = "neutral") => `<div class="summary-card metric metric-${tone}"><p>${esc(label)}</p><strong>${esc(value)}</strong></div>`;
     const list = (rows, style = "") => `<ul class="manage-list ${style}">${rows.map((row) => `<li>${row}</li>`).join("")}</ul>`;
-    const field = (id, label, value = "", attrs = "", type = "text") => `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" name="${id}" type="${type}" value="${esc(value)}" ${attrs}></div>`;
-    const textArea = (id, label, value = "", required = false) => `<div class="field"><label for="${id}">${esc(label)}</label><textarea id="${id}" name="${id}" rows="3" maxlength="400" ${required ? "required" : ""}>${esc(value)}</textarea></div>`;
+    function field(id, label, value = "", attrs = "", type = "text") {
+        const limits = live && type !== "email" && id !== "price" ? attrs.replace("maxlength=", "data-text-limit=") : attrs;
+        return `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" name="${id}" type="${type}" value="${esc(value)}" ${limits}></div>`;
+    }
+    const textArea = (id, label, value = "", required = false, multiline = true) => `<div class="field"><label for="${id}">${esc(label)}</label><textarea id="${id}" name="${id}" rows="3" ${live ? `data-text-limit="400" ${multiline ? "data-multiline" : ""}` : 'maxlength="400"'} ${required ? "required" : ""}>${esc(value)}</textarea></div>`;
     const option = ([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`;
     const select = (id, label, options) => `<div class="field"><label for="${id}">${esc(label)}</label><select id="${id}">${options.map(option).join("")}</select></div>`;
     const form = (name, id, fields, label, tone = "primary", attrs = "") => `<form class="manage-form" data-form="${name}" data-id="${id}" ${attrs}>${fields}<p class="field-error" data-form-error role="status" hidden></p><div class="dialog-actions"><button type="button" class="button button-outline" data-dialog-close>Back</button><button type="submit" class="button button-${tone}">${esc(label)}</button></div></form>`;
-    const cover = (book) => !live && book.coverUrl ? `<img class="manage-cover" src="${esc(book.coverUrl)}" alt="">` : '<span class="manage-cover cover-fallback" aria-hidden="true"><span class="book-mark"></span></span>';
+    function cover(book) {
+        const shown = live ? window.BookTimerComponents.isCoverUrl(book.coverUrl) : Boolean(book.coverUrl);
+        const image = shown ? `<img class="manage-cover" src="${esc(book.coverUrl)}" alt="" data-cover-image>` : "";
+        return image + `<span class="manage-cover cover-fallback" aria-hidden="true" data-cover-fallback ${shown ? "hidden" : ""}><span class="book-mark"></span></span>`;
+    }
     const orderActions = (order) => button("View order", "order", order.id, "outline", `aria-label="View order ${esc(order.orderRef)}"`);
     const studentFor = (order) => order.student || api?.studentById(order.studentId) || {};
     const studentName = (order) => studentFor(order).fullName ?? studentFor(order).name ?? "";
@@ -95,9 +102,9 @@
     function bookForm(book = {}) {
         const required = `<div class="manage-pair">${field("title", "Title", book.title, 'required maxlength="150"')}${field("author", "Author", book.author, 'required maxlength="120"')}${field("price", "Price (PHP)", book.id ? (book.priceCentavos / 100).toFixed(2) : "", 'required inputmode="decimal" maxlength="10"')}${book.id ? "" : field("stockOnHand", "Physical stock", 0, 'required min="0" max="1000000" step="1"', "number")}</div>`;
         const optional = `<details class="optional-fields" ${Object.keys(metadata).some((key) => book[key]) ? "open" : ""}><summary>Optional book details</summary><div class="manage-pair">${Object.entries(metadata).filter(([key]) => key !== "description").map(([key, label]) => field(key, label, book[key], 'maxlength="120"')).join("")}</div>${textArea("description", "Description", book.description)}</details>`;
-        const image = `<fieldset class="cover-field"><legend>Cover (optional)</legend><div id="cover-preview">${cover(book)}</div><div class="field"><label for="cover-file">Choose a local cover image</label><input type="file" id="cover-file" accept="image/png,image/jpeg,image/webp" aria-describedby="cover-hint"><small id="cover-hint">PNG, JPEG, or WebP up to 2 MB. Kept in this page only.</small></div>${book.coverUrl ? '<label class="checkbox"><input type="checkbox" name="removeCover">Remove existing cover</label>' : ""}</fieldset>`;
+        const image = `<fieldset class="cover-field"><legend>Cover (optional)</legend><div id="cover-preview">${cover(book)}</div><div class="field"><label for="cover-file">${live ? "Choose a PNG cover" : "Choose a local cover image"}</label><input type="file" id="cover-file" accept="${live ? "image/png,.png" : "image/png,image/jpeg,image/webp"}" aria-describedby="cover-hint cover-feedback"><small id="cover-hint">${live ? "Up to 5 MB and 2048 × 2048 pixels." : "PNG, JPEG, or WebP up to 2 MB. Kept in this page only."}</small><p class="field-error" id="cover-feedback" role="status"></p></div>${book.coverUrl ? '<label class="checkbox"><input type="checkbox" name="removeCover">Remove existing cover</label>' : ""}</fieldset>`;
         const restock = live && book.id ? "" : field("restockDate", "Expected restock date (optional)", book.restockDate, 'min="1900-01-01" max="2099-12-31"', "date");
-        return form("book", book.id || 0, required + restock + optional + (live ? "" : image), "Save book");
+        return form("book", book.id || 0, required + restock + optional + image, "Save book");
     }
 
     function stockForm(book) {
@@ -241,5 +248,5 @@
     window.ManagementViews = { overview, inventory, inventoryRows, bookDetails, bookForm, stockForm, restockForm, archiveForm, orders, filteredOrders,
         orderDetails, transitionForm, pickups, scheduleForm, students, studentRows, studentDetails, reports, reportRows, settings, staffPage, inviteForm, accessForm, notifications,
         esc, money, date, stamp, heading, empty, button, link, facts, list, form, field, select, textArea, metric, stock, status, moves, transitionLabels,
-        reservedStatus, orderActions, orderRows, pickupFacts, studentName, inventoryRecords, studentRecords };
+        reservedStatus, orderActions, orderRows, pickupFacts, studentName, inventoryRecords, studentRecords, cover };
 })();

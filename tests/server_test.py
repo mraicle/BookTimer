@@ -31,7 +31,8 @@ def request(port, path, method="GET", body=None, headers=None):
 
 
 def environment(database, port):
-    return {**os.environ, "BOOKTIMER_DB_PATH": str(database), "BOOKTIMER_PORT": str(port)}
+    return {**os.environ, "BOOKTIMER_DB_PATH": str(database), "BOOKTIMER_PORT": str(port),
+            "BOOKTIMER_COVER_DIR": str(database.with_suffix(".covers"))}
 
 
 def start_until_ready(process, port):
@@ -49,9 +50,11 @@ def start_until_ready(process, port):
 
 
 @contextmanager
-def server(database, port, workdir, login_attempts=20, logs=None):
+def server(database, port, workdir, login_attempts=20, logs=None, cover_directory=None):
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     env = {**environment(database, port), "BOOKTIMER_LOGIN_ATTEMPTS": str(login_attempts)}
+    if cover_directory is not None:
+        env["BOOKTIMER_COVER_DIR"] = str(cover_directory)
     with subprocess.Popen([EXECUTABLE], cwd=workdir, env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=flags) as process:
         try:

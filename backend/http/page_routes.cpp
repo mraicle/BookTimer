@@ -26,12 +26,12 @@ crow::response redirect(const char* location) {
     return response;
 }
 
-crow::response html_page(const char* body) {
+crow::response html_page(const char* body, bool cover_preview = false) {
     auto response = http::safe_response(crow::response(body));
     response.set_header("Content-Type", "text/html; charset=utf-8");
     response.set_header("Content-Security-Policy",
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        std::string("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'") +
+        (cover_preview ? " blob:" : "") + "; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     response.set_header("Referrer-Policy", "no-referrer");
     return response;
 }
@@ -57,7 +57,7 @@ crow::response portal(const Config& config, const crow::request& request, auth::
             response = http::error(403, "FORBIDDEN", "This account cannot access that resource.");
         }
     } else {
-        response = browser ? html_page(body) : http::success(crow::json::wvalue{{"access", access_name}});
+        response = browser ? html_page(body, access == auth::Access::management) : http::success(crow::json::wvalue{{"access", access_name}});
     }
     response.set_header("Vary", "Accept");
     return response;
