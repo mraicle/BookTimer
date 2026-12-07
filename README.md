@@ -500,3 +500,30 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 python -B tests/frontend/check_live_covers.py .\build\booktimer.exe --screenshots frontend/build/live-covers
 ```
+
+## Phase 8B portable Windows x64 package
+
+### Run the app
+
+Extract the complete ZIP into a local folder you own. The Windows x64 package uses the system Universal CRT and opens your default browser at `http://127.0.0.1:8080/` after its own server is ready.
+
+1. Double-click **Set Up Owner.cmd** to create the first Owner. The console prompts for an email address, display name, and a password confirmation. The password is hidden while typing. A package starts with an empty catalog and no accounts.
+2. Double-click **Start BookTimer.cmd** and sign in. Keep its console open while using the app. If port 8080 is in use, stop the service holding it before starting BookTimer.
+3. Press **Ctrl+C** in the BookTimer console to shut down gracefully. Use the same extracted folder next time.
+
+The launcher resolves paths from its own folder and uses `data\booktimer.sqlite3` and `data\covers\`. Keep that folder private and writable. Use a separate extraction for each isolated review. Development environment overrides do not affect the portable launcher. A fresh package has empty data directories. Building another package creates a new output directory and leaves earlier copies intact. Backup, restoration, and upgrades are covered by the later Phase 8C work.
+
+### Build and verify the ZIP
+
+From the repository root, run the packaging script with PowerShell on the existing MSYS2 UCRT64 toolchain. It checks the reviewed package versions, builds in Release mode, and walks executable and DLL imports recursively. Both executables, only their required bundled DLLs, the startup scripts, and the notices go into the ZIP. HTML, CSS, JavaScript and database migrations are embedded in the main executable. The output includes a build manifest and a ZIP SHA-256.
+
+```powershell
+.\packaging\windows\Package-Windows.ps1
+$env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
+ctest --test-dir build/windows-release --output-on-failure
+$zip = Get-ChildItem build/windows-dist -Recurse -Filter BookTimer-Windows-x64.zip |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+python -B tests/frontend/check_windows_package.py $zip.FullName
+```
+
+The build goes in `build\windows-release`. Each package is written under `build\windows-dist\<run>\`. Use `-Msys2Root` for a different installation location or `-CrowSource` for an existing clean Crow v1.3.5 checkout. Without a local checkout, the first configure fetches Crow. The package verification extracts into a space-and-Unicode path, replaces PATH for its child processes with Windows directories, and uses temporary database, cover, and browser profile directories. Add `--open-browser` to also exercise default-browser launch. This is an isolated same-machine check. An independent Windows system is still needed for clean-machine acceptance.

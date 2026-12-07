@@ -1,0 +1,36 @@
+BookTimer portable build - third-party notices
+==============================================
+
+Crow 1.3.5 is embedded as headers under its BSD 3-Clause license.
+BookTimer adds a request-body limit to the generated parser header.
+Source: https://github.com/CrowCpp/Crow/tree/v1.3.5
+
+Standalone Asio 1.39.0 is embedded as headers under the Boost Software
+License 1.0. The supplied COPYING file also lists its attributions.
+Source: https://github.com/chriskohlhoff/asio/tree/asio-1-39-0
+
+SQLite 3.54.1-2 is public domain. See SQLite.txt.
+Source: https://www.sqlite.org/src/
+
+libsodium 1.0.22-3 is licensed under ISC.
+Source: https://github.com/jedisct1/libsodium/tree/1.0.22-RELEASE
+
+libpng 1.6.59-2 is under the PNG Reference Library License v2.
+Source: https://github.com/pnggroup/libpng/tree/v1.6.59
+
+zlib 1.4-2 is under the zlib license. Both DLL names come from this
+package. See the accompanying license and zlib1 DLL build notice.
+Package: https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-zlib
+
+GCC C++ and low-level runtime DLLs (MSYS2 16.2.0-7) are licensed under
+GPL v3 or later with the GCC Runtime Library Exception 3.1.
+The matching MSYS2 source archive contains GCC source plus the MSYS2
+build recipe and patches for both runtime DLLs.
+https://mirror.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-7.src.tar.zst
+
+MinGW-w64 winpthreads runtime
+(MSYS2 14.0.0.r598.ge3d18511f-1) is under its supplied MIT-style notice.
+Package: https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-libwinpthread
+
+The Windows executables also use MinGW-w64 startup code and headers.
+See the three supplied MinGW-w64 notices.

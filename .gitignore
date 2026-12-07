@@ -4,6 +4,8 @@ cmake-build-*/
 *.exe
 *.obj
 *.o
+/BookTimer-Windows-x64/
+/BookTimer-Windows-x64.zip
 
 # Local databases
 *.db

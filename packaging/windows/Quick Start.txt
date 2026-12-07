@@ -1,0 +1,31 @@
+BookTimer - Portable Windows x64
+================================
+
+1. Extract the entire ZIP into a local folder you own, such as Documents.
+2. Open the extracted BookTimer-Windows-x64 folder.
+3. Run "Set Up Owner.cmd" once. Enter an email and display name. Enter and
+   confirm a password from 15 to 256 characters. The console hides it
+   as you type. The app starts with an empty catalog.
+4. Run "Start BookTimer.cmd". Keep its console open. Your browser opens
+   after the server is ready. You can also open http://127.0.0.1:8080/.
+5. Sign in with the account you created. Use Ctrl+C in the BookTimer
+   console to stop the server and wait for the console to finish.
+
+Use the same extracted folder each time. The database is stored in
+data\booktimer.sqlite3. Uploaded covers are stored in data\covers.
+These folders are local to this copy. Keep them private. For separate
+reviews, extract a clean copy into a different folder and close the
+running copy before launching the other one.
+
+If a port conflict is reported, stop the existing service on port 8080
+before trying again. If Windows cannot open your default browser, enter
+the local address above. If the server reports missing libraries, extract
+the entire ZIP again and keep the DLLs beside the EXE files.
+
+This package uses 127.0.0.1 and is intended for local use. There are no
+default accounts or credentials. Student registration is on the sign-in
+page. Providers activate via an invitation issued by the Owner.
+
+Windows 10 or Windows 11, x64, and a browser are required. An administrator
+account, compiler, VS Code, and MSYS2 are unnecessary for running the ZIP.
+Library notices and source information are in the licenses folder.
