@@ -172,7 +172,7 @@ template <typename Handler>
 crow::response student_request(const Config& config, const RequestOrigin& origin, const crow::request& req, Handler handler) {
     return http::checked_request(origin, req, [&] {
         const bool write = req.method != HTTPMethod::Get && req.method != HTTPMethod::Head;
-        SessionRequest session(config, http::protected_token(origin, req, write), auth::Access::student);
+        SessionRequest session(config, http::protected_token(origin, req, write), auth::Access::student, req);
         auto response = handler(session);
         session.transaction.commit();
         return response;

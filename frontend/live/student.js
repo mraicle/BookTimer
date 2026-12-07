@@ -3,7 +3,6 @@
     const student = window.StudentPortal;
     const views = window.StudentViews;
     const ui = window.BookTimerComponents;
-    const theme = window.BookTimerTheme;
     const get = (id) => document.getElementById(id);
     const page = get("student-view");
     const dialog = get("student-dialog");
@@ -18,7 +17,6 @@
     let filterTimer;
     let viewRequest = 0;
     let loadingView = false;
-    let checkingSession = false;
     let dialogRequest = 0;
     let reviewedQuote;
     let checkoutKey;
@@ -64,7 +62,7 @@
                 catalogPage = last;
                 return await catalogResults(generation, target, foreground);
             }
-            if (!foreground && target.contains(document.activeElement)) return;
+            if (!foreground && (document.querySelector("dialog[open]") || target.contains(document.activeElement.closest("button,a,input,select,textarea")))) return;
             student.data.books = data;
             student.data.catalogState = "ready";
             target.innerHTML = views.catalogResults(catalog, pagination);
@@ -73,7 +71,7 @@
             if (hadFocus) focusResults(target);
         } catch (error) {
             if (generation !== viewRequest) return;
-            if (!foreground) return notify(error.message);
+            if (!foreground) throw error;
             student.data.catalogState = "error";
             student.data.catalogError = error.message;
             target.innerHTML = views.catalogResults(catalog);
@@ -98,12 +96,12 @@
                 orders.page = last;
                 return await orderResults(generation, target, foreground);
             }
-            if (!foreground && target.contains(document.activeElement)) return;
+            if (!foreground && (document.querySelector("dialog[open]") || target.contains(document.activeElement.closest("button,a,input,select,textarea")))) return;
             target.innerHTML = views.orderResults(data, pagination, orders.status !== "all" || orders.from || orders.to);
             if (hadFocus) focusResults(target);
         } catch (error) {
             if (generation !== viewRequest) return;
-            if (!foreground) return notify(error.message);
+            if (!foreground) throw error;
             target.innerHTML = views.empty("Orders couldn’t load", views.html(error.message), views.button("Retry orders", "retry-view"));
             if (hadFocus) focusResults(target);
         } finally {
@@ -142,14 +140,16 @@
                 content = views.cart();
             } else content = views.profile(false);
             const checkoutFocused = route === "cart" && document.activeElement?.dataset.action === "checkout";
-            if (generation !== viewRequest || (!foreground && page.contains(document.activeElement) && !checkoutFocused)) return;
+            if (generation !== viewRequest || (!foreground && (document.querySelector("dialog[open]") ||
+                (page.contains(document.activeElement.closest("button,a,input,select,textarea")) && !checkoutFocused)))) return;
             const restore = focus && (document.activeElement === document.body || page.contains(document.activeElement));
+            const headingFocused = document.activeElement === page.querySelector("h1");
             page.innerHTML = content;
             if (checkoutFocused) page.querySelector('[data-action="checkout"]')?.focus();
-            else if (restore) focusHeading();
+            else if (restore || headingFocused) focusHeading();
         } catch (error) {
             if (generation !== viewRequest) return;
-            if (!foreground) return notify(error.message);
+            if (!foreground) throw error;
             page.innerHTML = views.title(titles[route], "") + views.empty("This page couldn’t load", views.html(error.message), views.button("Retry", "retry-view"));
             if (focus) focusHeading();
         } finally {
@@ -355,8 +355,6 @@
         },
         async "sign-out"() {
             await api.signOut();
-            if (!student.submission) student.clearCart();
-            hideAccount();
         },
     };
 
@@ -429,6 +427,7 @@
 
     function hideAccount() {
         ++viewRequest;
+        ++dialogRequest;
         page.hidden = true;
         get("student-actions").hidden = true;
         if (dialog.open) dialog.close();
@@ -441,13 +440,11 @@
             const session = await api.session();
             if (session.account.role !== "student") return location.replace(api.destination(session));
             api.bindAccount(session.account.id);
-            student.data.profile = session.account;
+            displayAccount(session.account);
             student.openCart(session.account.id);
-            theme.set(session.account.appearance);
-            get("student-menu-name").textContent = session.account.fullName;
-            get("student-initials").textContent = session.account.fullName.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase();
             updateCartCount();
             get("student-actions").hidden = false;
+            services.start();
             await render();
         } catch (error) {
             page.innerHTML = views.empty("Your session couldn’t be checked", views.html(error.message), views.button("Retry", "retry-session"));
@@ -496,17 +493,10 @@
 
     page.addEventListener("input", (event) => { if (event.target.type === "search") filterChanged(event); });
     page.addEventListener("change", (event) => { if (event.target.tagName === "SELECT") filterChanged(event); });
-    get("student-theme").addEventListener("change", async (event) => {
-        const choices = get("student-theme");
-        choices.disabled = true;
-        try { await api.request("/api/profile/appearance", { method: "PATCH", body: { appearance: event.target.value } }); }
-        catch (error) { notify(error.message); }
-        finally { choices.disabled = false; }
-    });
     dialog.addEventListener("close", () => {
         ++dialogRequest;
         if (document.activeElement === document.body) focusHeading();
-        if (section === "cart" && !submittingOrder) refresh(false);
+        if (section === "cart" && !submittingOrder && !page.hidden) refresh(false).catch((error) => notify(error.message));
     });
     window.matchMedia("(min-width: 64rem)").addEventListener("change", (event) => {
         if (event.matches && drawer.open) {
@@ -519,17 +509,30 @@
     });
     window.addEventListener("pagehide", hideAccount);
     window.addEventListener("pageshow", (event) => { if (event.persisted) start(); });
-    async function checkUpdates() {
-        if (!student.data.profile || page.hidden || document.hidden || dialog.open || drawer.open || loadingView || checkingSession) return;
-        checkingSession = true;
-        try {
-            await api.session();
-            if (["overview", "catalog", "plans", "orders"].includes(section) && !loadingView && !dialog.open) await refresh(false);
-        } catch (error) { notify(error.message); }
-        finally { checkingSession = false; }
+    function displayAccount(account) {
+        student.data.profile = account;
+        get("student-menu-name").textContent = account.fullName;
+        get("student-initials").textContent = account.fullName.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase();
     }
-    document.addEventListener("visibilitychange", checkUpdates);
-    window.addEventListener("focus", checkUpdates);
-    setInterval(checkUpdates, 60000);
+    const services = window.BookTimerPortal.connect({
+        account: () => student.data.profile,
+        saved(account) {
+            displayAccount(account);
+            if (section === "overview" || section === "profile") refresh();
+        },
+        appearance: get("student-theme"),
+        openResource(kind, id, trigger) { actions[kind === "order" ? "order-details" : "book-details"](id, trigger); },
+        refresh() {
+            if (page.hidden || loadingView || submittingOrder || document.querySelector("dialog[open]")) return;
+            if (["overview", "catalog", "plans", "orders"].includes(section)) return refresh(false);
+        },
+        clear(reason) {
+            hideAccount();
+            student.closeAccount(reason === "password-changed" || reason === "account-changed" || (reason === "logout" && !student.submission));
+            page.replaceChildren();
+            body.replaceChildren();
+            get("student-menu-name").textContent = "";
+        },
+    });
     start();
 })();

@@ -110,10 +110,15 @@ std::string cookie_token(const crow::request& request) {
     return auth::valid_token(token) ? token : std::string{};
 }
 
-SessionRequest::SessionRequest(const Config& config, std::string_view token, auth::Access required)
+SessionRequest::SessionRequest(const Config& config, std::string_view token, auth::Access required, const crow::request& request)
     : database(config.database_path, Database::Mode::read_write), transaction(database) {
     auto found = auth::authenticate(database, token);
     if (!found) throw RequestError{401, "AUTH_REQUIRED", "Sign in to continue."};
+    if (request.headers.count("X-BookTimer-Account") &&
+        (request.headers.count("X-BookTimer-Account") != 1 ||
+         request.get_header_value("X-BookTimer-Account") != std::to_string(found->id))) {
+        throw RequestError{409, "ACCOUNT_CHANGED", "The signed-in account has changed."};
+    }
     if (!auth::permits(*found, required)) throw RequestError{403, "FORBIDDEN", "This account cannot access that resource."};
     account = std::move(*found);
 }

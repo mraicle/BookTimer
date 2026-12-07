@@ -451,7 +451,7 @@ For an isolated, repeatable review with automatic cleanup, stop any manual revie
 python -B tests/frontend/check_live_auth.py .\build\booktimer.exe --screenshots frontend/build/live-auth
 ```
 
-The portal entries show the signed-in account, appearance and sign-out controls. Staff management, full account settings and account recovery are still deferred.
+The portals show the signed-in account, appearance and sign-out controls. Account recovery remains deferred.
 
 ## Phase 7B live Student portal
 
@@ -461,4 +461,26 @@ To verify the whole browser flow on an isolated database, build with the [Phase 
 
 ```powershell
 python -B tests/frontend/check_live_student.py .\build\booktimer.exe --screenshots frontend/build/live-student
+```
+
+## Phase 7C live management portal
+
+Use the [isolated startup commands](#phase-7a-live-authentication) for a local review. Sign in as the fictional Owner, then open **Profile settings** and **Staff & Access Management**. Issue a Provider invitation and hand the one-time code to the invited account privately. Open `/activate` in a separate browser profile. Enter the code there and sign in as that Provider. Use another browser profile for the Student account.
+
+From **Inventory**, add a fictional book. In the Student profile, open the catalog, add a study plan, and submit an order. In the Provider profile, confirm the order, assign a Manila pickup, mark it ready, then record collection and payment. The Student can review pickup guidance and order history. The Provider can verify the final stock and realized sale in **Reports**.
+
+Build first and leave port 8081 free for the automated review. It runs the Owner, Provider, and Student workflows in separate Edge profiles against one temporary database. It restarts the server and cleans up its temporary data. Screenshots go in the ignored build directory.
+
+```powershell
+python -B tests/frontend/check_live_management.py .\build\booktimer.exe --screenshots frontend/build/live-management
+```
+
+## Phase 7D account settings and notifications
+
+Use the avatar menu in either portal to open **Account settings** or **Appearance**. Use the bell to review and mark notices as read. A changed password requires a fresh sign-in. Appearance and notice read states follow the signed-in account.
+
+Build with the [Phase 7A instructions](#phase-7a-live-authentication) and leave port 8081 free. The Phase 7D browser test uses separate Edge profiles and an isolated database. It checks the real polling interval, restarts the server, and removes temporary accounts and records on exit.
+
+```powershell
+python -B tests/frontend/check_live_account.py .\build\booktimer.exe --screenshots frontend/build/live-account
 ```

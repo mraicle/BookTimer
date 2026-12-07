@@ -57,6 +57,14 @@
         try { sessionStorage.removeItem(storageKey); } catch { /* The cart is also cleared in memory. */ }
     }
 
+    function closeAccount(discard) {
+        if (discard) clearCart();
+        storageKey = undefined;
+        cart = [];
+        submission = null;
+        Object.assign(data, { profile: null, books: [], plans: [], orders: [], counts: {} });
+    }
+
     function cartQuote() {
         const items = cart.map(({ book, quantity }) => ({
             book, bookId: book.id, title: book.title, author: book.author, quantity,
@@ -143,7 +151,7 @@
     }
 
     window.StudentPortal = {
-        data, list, allPages, pageSize, dashboard, loadPlans: plans, active, openCart, clearCart,
+        data, list, allPages, pageSize, dashboard, loadPlans: plans, active, openCart, closeAccount,
         plans: () => data.plans.slice(), findBook: (id) => data.books.find((book) => book.id === id),
         cartQuote, changeQuantity, refreshCart, acceptQuote, quoteOrder, placeOrder,
         get submission() { return submission; },

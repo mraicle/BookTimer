@@ -29,7 +29,7 @@ struct SessionRequest {
     Transaction transaction;
     auth::Account account;
 
-    SessionRequest(const Config& config, std::string_view token, auth::Access required);
+    SessionRequest(const Config& config, std::string_view token, auth::Access required, const crow::request& request);
 };
 
 void check_origin(const RequestOrigin& origin, const crow::request& request);

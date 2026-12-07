@@ -147,7 +147,7 @@ crow::response login(AuthContext& state, const crow::request& request) {
 
 crow::response me(AuthContext& state, const crow::request& request) {
     const auto token = protected_token(state.origin, request);
-    SessionRequest session(state.config, token, auth::Access::authenticated);
+    SessionRequest session(state.config, token, auth::Access::authenticated, request);
     session.transaction.commit();
     return session_response(session.account, token);
 }
@@ -155,7 +155,7 @@ crow::response me(AuthContext& state, const crow::request& request) {
 crow::response logout(AuthContext& state, const crow::request& request) {
     const auto token = protected_token(state.origin, request, true);
     if (!request.body.empty()) throw RequestError{400, "BAD_REQUEST", "Logout does not accept a request body."};
-    SessionRequest session(state.config, token, auth::Access::authenticated);
+    SessionRequest session(state.config, token, auth::Access::authenticated, request);
     auth::logout(session.database, token);
     session.transaction.commit();
     auto response = http::safe_response(crow::response(204));
@@ -164,7 +164,7 @@ crow::response logout(AuthContext& state, const crow::request& request) {
 }
 
 crow::response profile(AuthContext& state, const crow::request& request) {
-    SessionRequest session(state.config, protected_token(state.origin, request, true), auth::Access::authenticated);
+    SessionRequest session(state.config, protected_token(state.origin, request, true), auth::Access::authenticated, request);
     auto& account = session.account;
     const auto body = auth::permits(account, auth::Access::student)
         ? json_object(request, {"fullName", "course", "yearLevel", "section"}) : json_object(request, {"fullName"});
@@ -180,7 +180,7 @@ crow::response profile(AuthContext& state, const crow::request& request) {
 
 crow::response appearance(AuthContext& state, const crow::request& request) {
     const bool write = request.method == HTTPMethod::Patch;
-    SessionRequest session(state.config, protected_token(state.origin, request, write), auth::Access::authenticated);
+    SessionRequest session(state.config, protected_token(state.origin, request, write), auth::Access::authenticated, request);
     if (write) {
         const auto body = json_object(request, {"appearance"});
         const auto value = string_field(body, "appearance");
@@ -197,7 +197,7 @@ crow::response change_password(AuthContext& state, const crow::request& request)
     const auto body = json_object(request, {"currentPassword", "newPassword"});
     const auto current = string_field(body, "currentPassword");
     const auto replacement = new_password(body, "newPassword");
-    SessionRequest session(state.config, token, auth::Access::authenticated);
+    SessionRequest session(state.config, token, auth::Access::authenticated, request);
     session.transaction.commit();
     const auto work = state.limits.acquire(state.limits.password_change, 10);
     if (!auth::valid_password(current, false) ||
@@ -266,7 +266,7 @@ void add_auth_routes(crow::SimpleApp& app, const Config& config) {
     }
     const auto portal = [&](const char* path, auth::Access access, const char* name) {
         app.route_dynamic(path)(auth_handler(state, [access, name](AuthContext& state, const crow::request& request) {
-            SessionRequest session(state.config, protected_token(state.origin, request), access);
+            SessionRequest session(state.config, protected_token(state.origin, request), access, request);
             session.transaction.commit();
             return success(wvalue{{"access", name}});
         }));

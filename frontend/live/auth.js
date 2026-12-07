@@ -120,7 +120,6 @@
         try {
             if (mode === "login") {
                 const session = await api.signIn(body);
-                window.BookTimerTheme.set(session.account.appearance);
                 window.location.replace(api.destination(session));
             } else {
                 const path = mode === "activate" ? "/api/auth/staff/activate" : "/api/auth/register";

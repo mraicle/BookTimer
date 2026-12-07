@@ -160,7 +160,7 @@ template <typename Operation>
 auto inventory_update(const Config& config, RequestOrigin origin, Operation operation) {
     return [&config, origin, operation](const crow::request& req, std::string id) {
         return http::checked_request(origin, req, [&] {
-            SessionRequest session(config, http::protected_token(origin, req, true), auth::Access::management);
+            SessionRequest session(config, http::protected_token(origin, req, true), auth::Access::management, req);
             const auto book = require_book(session.database, id);
             const auto updated = operation(req, session.database, session.account.id, book);
             session.transaction.commit();
@@ -175,7 +175,7 @@ void add_catalog_routes(crow::SimpleApp& app, const Config& config) {
     const RequestOrigin origin(config.port);
     CROW_ROUTE(app, "/api/books")([&config, origin](const crow::request& req) {
         return http::checked_request(origin, req, [&] {
-            SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated);
+            SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated, req);
             const bool management = auth::permits(session.account, auth::Access::management);
             const auto filter = list_filter(req, management);
             const auto page = list_books(session.database, filter);
@@ -188,7 +188,7 @@ void add_catalog_routes(crow::SimpleApp& app, const Config& config) {
     });
     CROW_ROUTE(app, "/api/books/<string>")([&config, origin](const crow::request& req, std::string id) {
         return http::checked_request(origin, req, [&] {
-            SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated);
+            SessionRequest session(config, http::protected_token(origin, req), auth::Access::authenticated, req);
             const bool management = auth::permits(session.account, auth::Access::management);
             const auto book = require_book(session.database, id);
             if (book.archived() && !management && !has_student_reference(session.database, session.account.id, book.id)) {
@@ -200,7 +200,7 @@ void add_catalog_routes(crow::SimpleApp& app, const Config& config) {
     });
     CROW_ROUTE(app, "/api/provider/books").methods(HTTPMethod::Post)([&config, origin](const crow::request& req) {
         return http::checked_request(origin, req, [&] {
-            SessionRequest session(config, http::protected_token(origin, req, true), auth::Access::management);
+            SessionRequest session(config, http::protected_token(origin, req, true), auth::Access::management, req);
             const auto body = http::json_object(req, {"title", "author", "priceCentavos", "isbn", "publisher", "edition",
                 "subject", "course", "yearLevel", "description", "stockOnHand", "restockDate"}, false);
             for (const auto* field : {"title", "author", "priceCentavos", "stockOnHand"}) {
@@ -225,9 +225,12 @@ void add_catalog_routes(crow::SimpleApp& app, const Config& config) {
         }));
     CROW_ROUTE(app, "/api/provider/books/<string>/stock").methods(HTTPMethod::Post)(
         inventory_update(config, origin, [](const auto& req, const Database& db, auto actor, const Book& book) {
-            const auto body = http::json_object(req, {"stockOnHand", "reason"}, false);
+            const auto body = http::json_object(req, {"stockOnHand", "expectedStockOnHand", "reason"}, false);
             const auto stock = integer_field(body, "stockOnHand", max_stock);
             const auto reason = text_field(body, "reason", 400, true, true);
+            if (body.has("expectedStockOnHand") && integer_field(body, "expectedStockOnHand", max_stock) != book.stock_on_hand) {
+                throw RequestError{409, "STOCK_CHANGED", "Physical stock changed. Review the latest count before saving again.", "stockOnHand"};
+            }
             try {
                 return adjust_stock(db, actor, book, stock, reason);
             } catch (const StockConflict&) {

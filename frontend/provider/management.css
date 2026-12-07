@@ -91,3 +91,6 @@
     .reports-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .dates-filter { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
 }
+.manage-pages { align-items: center; margin-block-start: var(--space-4); }
+.report-current { margin-block-start: var(--space-5); }
+.invitation-code { display: block; padding: var(--space-3); background: var(--neutral); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }

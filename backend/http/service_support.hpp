@@ -25,7 +25,7 @@ crow::response service_request(const Config& config, const RequestOrigin& origin
                                auth::Access access, Action action) {
     return checked_request(origin, request, [&] {
         const bool write = request.method != crow::HTTPMethod::Get && request.method != crow::HTTPMethod::Head;
-        SessionRequest session(config, protected_token(origin, request, write), access);
+        SessionRequest session(config, protected_token(origin, request, write), access, request);
         auto response = action(session);
         session.transaction.commit();
         return response;

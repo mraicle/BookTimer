@@ -70,7 +70,7 @@ def enroll(page, password):
     sign_in(page, email, password, "/student/")
     account_id = page.js('BookTimerApi.session().then(data => data.account.id)')
     csrf = page.js('BookTimerApi.session().then(data => data.csrfToken)')
-    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog, #notification-trigger"))')
+    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog"))')
     assert request(PORT, "/assets/student-preview.js")[0] == 404
     return (bearer_cookie(page), csrf), account_id
 
@@ -386,7 +386,8 @@ def main():
                 page.js('location.hash = "plans"')
                 wait_for_path(page, "/login")
                 assert request(PORT, "/api/orders", headers={"Cookie": student[0]})[0] == 401
-                assert not page.exceptions, "Unexpected browser runtime exception"
+                assert not page.exceptions, [(event["exceptionDetails"].get("url"), event["exceptionDetails"].get("lineNumber"),
+                    event["exceptionDetails"].get("exception", {}).get("description", "").splitlines()[:1]) for event in page.exceptions]
     verify_port_free()
     assert not root.exists()
     print("Restart persistence, desktop/mobile, keyboard focus, authorization and session expiry passed. Temporary data removed.", flush=True)

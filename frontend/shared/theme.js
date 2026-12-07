@@ -5,6 +5,8 @@
     const icons = { light: "☀", dark: "☾", system: "◐" };
     const choices = Object.keys(icons);
     let preference = "light";
+    let accountMode = false;
+    let anonymousPreference = preference;
     let controls = [];
 
     try {
@@ -13,6 +15,7 @@
     } catch {
         // Browsers can block storage for local files. The current page still works.
     }
+    anonymousPreference = preference;
 
     function apply() {
         document.documentElement.dataset.theme = preference === "system"
@@ -37,11 +40,24 @@
 
     window.BookTimerTheme = {
         get preference() { return preference; },
+        useAccount(value) {
+            accountMode = true;
+            this.set(value);
+        },
+        clearAccount() {
+            accountMode = false;
+            preference = anonymousPreference;
+            apply();
+            updateControls();
+        },
         set(value) {
             if (!choices.includes(value)) return;
             preference = value;
             try {
-                localStorage.setItem(key, value);
+                if (!accountMode) {
+                    anonymousPreference = value;
+                    localStorage.setItem(key, value);
+                }
             } catch {
                 // Keep the in-memory preference for this page.
             }

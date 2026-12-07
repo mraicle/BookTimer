@@ -57,9 +57,20 @@ def open_console():
 
 def send(console, line):
     enter = chr(13)
-    records = (InputRecord * (len(line) + 1))(
-        *(InputRecord(1, Key(1, 1, 13 if char == enter else 0, 0, char, 0)) for char in line + enter)
-    )
+    user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
+    user32.VkKeyScanW.restype = ctypes.c_short
+    user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+    user32.MapVirtualKeyW.restype = wintypes.UINT
+    events = []
+    for char in line + enter:
+        translated = 13 if char == enter else user32.VkKeyScanW(char)
+        assert translated >= 0, "The isolated console input could not be translated"
+        key = translated & 0xff
+        modifiers = translated >> 8
+        controls = (0x10 if modifiers & 1 else 0) | (0x08 if modifiers & 2 else 0) | (0x02 if modifiers & 4 else 0)
+        scan = user32.MapVirtualKeyW(key, 0)
+        events.extend(InputRecord(1, Key(down, 1, key, scan, char, controls)) for down in (1, 0))
+    records = (InputRecord * len(events))(*events)
     count = wintypes.DWORD()
     kernel.WriteConsoleInputW.argtypes = [
         wintypes.HANDLE, ctypes.POINTER(InputRecord), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
@@ -92,12 +103,17 @@ def provision(executable, database, email, password):
                     deadline = monotonic() + 8
                     while label not in output and monotonic() < deadline and process.poll() is None:
                         sleep(.02)
+                    if process.poll() is not None:
+                        reader.join(timeout=2)
                     assert label in output, (f"Missing provisioning prompt {label.decode()!r}, "
                                              f"exit={process.poll()}, console error="
                                              f"{b'local interactive console' in output}")
+                    # The prompt is flushed immediately before ReadConsoleW starts reading its line.
+                    sleep(.06)
                     send(console, value)
                 status = process.wait(timeout=15)
                 if status:
+                    reader.join(timeout=2)
                     messages = (b"Passwords must match", b"local interactive console", b"database", b"already exists")
                     reason = next((message.decode() for message in messages if message in output), "unrecognized error")
                     raise RuntimeError(f"Owner provisioning failed (exit={status}, diagnostic={reason})")

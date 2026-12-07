@@ -1,0 +1,21 @@
+.account-settings-dialog { inline-size: min(34rem, calc(100% - 2rem)); }
+.account-settings-body, .account-form { display: grid; gap: var(--space-3); }
+.account-form + .account-form, .account-notice-preferences { border-block-start: 1px solid var(--border); padding-block-start: var(--space-4); }
+.account-form > .button { justify-self: start; }
+.notice-pages { margin-block-start: var(--space-3); }
+.notification-panel .notification-list li { overflow-wrap: anywhere; }
+.notification-panel [data-notice] { inline-size: auto; }
+.notification-trigger #unread-dot {
+    position: absolute;
+    inset: .15rem .15rem auto auto;
+    min-inline-size: 1rem;
+    inline-size: auto;
+    block-size: auto;
+    padding-inline: .2rem;
+    border-radius: 1rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: .65rem;
+    line-height: 1rem;
+    text-align: center;
+}

@@ -85,7 +85,20 @@ Optional later: actual cover upload, restock subscriptions, announcements, accou
 
 - The Student dashboard uses `GET /api/auth/me` for the greeting and `GET /api/study-plans` across all pages for recommendations and deadline counts. It uses `GET /api/orders?pageSize=3` for recent orders and the filtered `pagination.total` for Active and Ready for pickup counts. There is no `/api/student/dashboard` endpoint.
 - Checkout displays the server quote, including `error.quote` on `PRICE_CHANGED`, before sending accepted prices. The tab keeps the last submitted payload and idempotency key so an unconfirmed submission can be retried unchanged after reload. The cart is scoped to the signed-in account and stores no session credentials.
-- Catalog and order history use server-side filtering and paging. Plans show C++ recommendations alongside existing orders and pickups. A timely reservation takes priority in the displayed guidance. Profile details are read-only. Notification polling and account editing are deferred.
+- Catalog and order history use server-side filtering and paging. Plans show C++ recommendations alongside existing orders and pickups. A timely reservation takes priority in the displayed guidance. The Student profile page shows a read-only summary. Account editing and notifications are available through the Phase 7D controls.
+
+## Phase 7C management portal
+
+- The management overview uses `GET /api/provider/dashboard` for operating totals, recent orders, and stock alerts. It uses paginated order, catalog, and pickup reads for the pending and ready queues, catalog total, and upcoming pickups. Reports show server-calculated period activity separately from current stock and queues.
+- The inventory dialog submits an optional `expectedStockOnHand` with `POST /api/provider/books/{id}/stock`. A changed physical count returns `409 STOCK_CHANGED` before adjustment. The server still checks current reservations before saving.
+- Management order details include `pickupRevision`. It is zero when there is no recorded revision. The pickup form interprets the entered date and time as UTC+08:00, submits a UTC timestamp, and includes `expectedPickupRevision`. A revision mismatch returns `409 PICKUP_CHANGED` before updating the schedule. Older clients can omit the precondition.
+- Staff accounts, invitations, and audit history use the Owner-only APIs. A newly issued code is shown once in the current dialog. Closing it clears the code from the page. Provider activation still requires the invited email and code on `/activate`.
+
+## Phase 7D account settings and refresh
+
+- Live portal requests include the optional `X-BookTimer-Account` header. It expresses the page’s expected account ID. The server compares it with the account authenticated by the cookie and returns `409 ACCOUNT_CHANGED` on mismatch before returning private data or applying a write. The header grants no access. API clients that omit it keep the existing behavior.
+- Portal settings use the existing profile, password, appearance, and notification preference endpoints. Student settings offer `restockAlerts`. Provider and Owner settings offer `inventoryAlerts`. The other preference keeps its stored value. Changing a password ends the session and requires a fresh sign-in.
+- Visible tabs check the notification count and the current operational view about every 15 seconds. An open feed gets a page including the count in one request. Refresh pauses in hidden tabs and backs off to 30, 60, and 120 seconds after transient failures. Business forms and checkout stay intact during background checks. The browser refreshes after confirmed writes and when returning to a tab.
 
 ## Phase 6C catalog API
 

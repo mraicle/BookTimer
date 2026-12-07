@@ -73,12 +73,15 @@ def wait_for_path(page, path):
 
 
 def open_form(page, path):
+    page.call("Page.bringToFront")
     navigate(page, path)
     wait_for_path(page, path)
     page.wait('document.getElementById("auth-controls")?.disabled === false')
 
 
 def fill(page, field, value):
+    page.call("Page.bringToFront")
+    page.wait(f'Boolean(document.getElementById({json.dumps(field)})?.getClientRects().length)')
     page.js(f'document.getElementById({json.dumps(field)}).select()')
     page.call("Input.insertText", text=value)
 
@@ -96,7 +99,7 @@ def sign_in(page, email, password, destination):
     if destination == "/student/":
         page.wait('document.getElementById("student-actions")?.hidden === false && document.querySelector("h1")?.textContent.startsWith("Welcome")')
     else:
-        page.wait('document.getElementById("account-content")?.hidden === false')
+        page.wait('document.getElementById("management-actions")?.hidden === false && Boolean(document.querySelector(".metric-grid"))')
 
 
 def sign_out(page):
@@ -194,7 +197,7 @@ def check_student(page, email, password):
     assert page.js('document.getElementById("auth-status").textContent.includes("Email or password is incorrect")')
     sign_in(page, email, password, "/student/")
     assert page.js('document.getElementById("student-menu-name").textContent === "Fictional Student"')
-    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog, #notification-trigger"))')
+    assert not page.js('Boolean(document.querySelector(".preview-strip, #scenario-dialog"))')
     page.call("Page.reload")
     page.wait('document.getElementById("student-menu-name")?.textContent === "Fictional Student"')
     assert page.js('document.cookie.includes("booktimer_session=")') is False
@@ -225,7 +228,7 @@ def check_student(page, email, password):
     assert request(PORT, "/provider/", headers={**HTML, "Cookie": cookie})[0] == 403
     navigate(page, "/provider/")
     wait_for_path(page, "/provider/")
-    assert page.js('document.querySelector("h1").textContent === "Access denied" && !document.getElementById("account-content")')
+    assert page.js('document.querySelector("h1").textContent === "Access denied" && !document.getElementById("management-actions")')
     navigate(page, "/")
     wait_for_path(page, "/student/")
     page.wait('document.getElementById("student-actions")?.hidden === false')

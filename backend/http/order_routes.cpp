@@ -69,6 +69,14 @@ wvalue pickup_json(const Pickup& pickup) {
     return result;
 }
 
+std::int64_t pickup_revision(const Database& db, std::int64_t order_id) {
+    auto row = db.prepare("SELECT COALESCE(MAX(h.id),0) FROM order_history h "
+                          "JOIN pickup_revisions r ON r.history_id=h.id WHERE h.order_id=?1;");
+    row.bind(1, order_id);
+    if (!row.step()) throw std::runtime_error("Could not read pickup revision");
+    return row.integer(0);
+}
+
 wvalue order_json(const Database& db, const Order& order, bool management, Time now, bool detail = false) {
     wvalue result{{"id", order.id}, {"orderRef", order.reference}, {"status", status_name(order.status)},
                   {"totalCentavos", order.total}, {"amountPaidCentavos", order.amount_paid},
@@ -89,6 +97,7 @@ wvalue order_json(const Database& db, const Order& order, bool management, Time 
         result["pickup"] = nullptr;
     }
     if (detail) {
+        if (management) result["pickupRevision"] = pickup_revision(db, order.id);
         wvalue::list timeline;
         for (const auto& event : order_history(db, order.id)) {
             wvalue entry{{"eventType", event.event}, {"fromStatus", nullable(event.from)}, {"toStatus", nullable(event.to)},
@@ -109,7 +118,7 @@ crow::response order_request(const Config& config, const http::RequestOrigin& or
     return http::checked_request(origin, req, [&] {
         try {
             const bool write = req.method != HTTPMethod::Get && req.method != HTTPMethod::Head;
-            SessionRequest session(config, http::protected_token(origin, req, write), access);
+            SessionRequest session(config, http::protected_token(origin, req, write), access, req);
             auto response = handler(session, clock_now());
             session.transaction.commit();
             return response;
@@ -325,7 +334,11 @@ void add_order_routes(crow::SimpleApp& app, const Config& config) {
         [&config, origin](const crow::request& req, std::string id) {
             return order_request(config, origin, req, auth::Access::management, [&](const SessionRequest& session, Time now) {
                 const auto order = require_order(session, id, true);
-                const auto body = http::json_object(req, {"scheduledAt", "location", "instructions"}, false);
+                const auto body = http::json_object(req, {"scheduledAt", "location", "instructions", "expectedPickupRevision"}, false);
+                if (body.has("expectedPickupRevision") && http::integer_field(body, "expectedPickupRevision",
+                    std::numeric_limits<std::int64_t>::max()) != pickup_revision(session.database, order.id)) {
+                    throw RequestError{409, "PICKUP_CHANGED", "The pickup schedule changed. Review the latest schedule before saving again."};
+                }
                 const auto timestamp = text_field(body, "scheduledAt", 20);
                 const auto instant = parse_timestamp(timestamp);
                 const auto first = manila_midnight(scheduler::parse_date("1900-01-01").value());

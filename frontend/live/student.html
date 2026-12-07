@@ -10,10 +10,12 @@
     <link rel="stylesheet" href="/assets/components.css">
     <link rel="stylesheet" href="/assets/layout.css">
     <link rel="stylesheet" href="/assets/student.css">
+    <link rel="stylesheet" href="/assets/portal-services.css">
     <script src="/assets/components.js" defer></script>
     <script src="/assets/api.js" defer></script>
     <script src="/assets/student-data.js" defer></script>
     <script src="/assets/student-views.js" defer></script>
+    <script src="/assets/portal-services.js" defer></script>
     <script src="/assets/live-student.js" defer></script>
 </head>
 <body>
@@ -37,12 +39,19 @@
                     <span class="topbar-title">Student portal <span aria-hidden="true">/</span><strong id="current-view">Overview</strong></span>
                 </div>
                 <div class="topbar-actions" id="student-actions" hidden>
+                    <div class="disclosure notification-disclosure" data-disclosure>
+                        <button class="button button-icon notification-trigger" id="notification-trigger" type="button" aria-expanded="false" aria-controls="notifications" data-disclosure-trigger aria-label="Notifications"><span class="bell-icon" aria-hidden="true"></span><span id="unread-dot" hidden aria-hidden="true"></span></button>
+                        <section class="disclosure-panel notification-panel" id="notifications" aria-labelledby="notifications-title" hidden>
+                            <h2 id="notifications-title">Notifications</h2><div id="notification-content"></div>
+                        </section>
+                    </div>
                     <a class="button button-outline header-cart" id="cart-link" href="#cart"><span class="cart-icon" aria-hidden="true"></span><span class="cart-label">Cart</span><span id="cart-count">0</span></a>
                     <div class="disclosure" data-disclosure>
                         <button class="button button-icon avatar" type="button" aria-expanded="false" aria-controls="student-menu" data-disclosure-trigger aria-label="Student profile menu"><span id="student-initials" aria-hidden="true"></span></button>
                         <div class="disclosure-panel profile-panel" id="student-menu" hidden>
                             <p><strong id="student-menu-name"></strong><small>Student</small></p>
                             <a href="#profile">Student profile</a>
+                            <button type="button" data-dialog-open="account-settings-dialog">Account settings</button>
                             <button type="button" data-dialog-open="appearance-dialog">Appearance</button>
                             <button id="sign-out" type="button" data-action="sign-out">Sign out</button>
                         </div>
