@@ -1,0 +1,68 @@
+diff --git a/src/ftxui/component/app.cpp b/src/ftxui/component/app.cpp
+index 99b4a6da..a87fbe41 100644
+--- a/src/ftxui/component/app.cpp
++++ b/src/ftxui/component/app.cpp
+@@ -106,6 +106,9 @@ struct App::Internal {
+ 
+   std::atomic<bool> quit_{false};
+   bool installed_ = false;
++#if defined(_WIN32)
++  bool windows_left_button_ = false;
++#endif
+   bool animation_requested_ = false;
+   animation::TimePoint previous_animation_time_;
+ 
+@@ -612,6 +615,11 @@ void App::Internal::Install() {
+   in_mode &= ~enable_line_input;
+   in_mode |= enable_virtual_terminal_input;
+   in_mode |= enable_window_input;
++  if (track_mouse_) {
++    in_mode |= ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS;
++    in_mode &= ~ENABLE_QUICK_EDIT_MODE;
++    windows_left_button_ = false;
++  }
+ 
+   SetConsoleMode(stdin_handle, in_mode);
+   SetConsoleMode(stdout_handle, out_mode);
+@@ -1357,9 +1365,39 @@ size_t App::Internal::FetchTerminalEvents() {
+         break;
+       case MENU_EVENT:
+       case FOCUS_EVENT:
+-      case MOUSE_EVENT:
+-        // TODO(mauve): Implement later.
+         break;
++      case MOUSE_EVENT: {
++        if (!track_mouse_) break;
++        const auto& record = r.Event.MouseEvent;
++        auto point = record.dwMousePosition;
++        CONSOLE_SCREEN_BUFFER_INFO info;
++        if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
++          point.X -= info.srWindow.Left;
++          point.Y -= info.srWindow.Top;
++        }
++        Mouse mouse;
++        // TerminalInputParser reports 1-based positions. HandleTask converts
++        // these to the component's zero-based cell coordinates.
++        mouse.x = point.X + 1;
++        mouse.y = point.Y + 1;
++        mouse.shift = (record.dwControlKeyState & SHIFT_PRESSED) != 0;
++        mouse.meta = (record.dwControlKeyState & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED)) != 0;
++        mouse.control = (record.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
++        const bool down = (record.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED) != 0;
++        if (record.dwEventFlags == MOUSE_WHEELED) {
++          mouse.button = static_cast<SHORT>(HIWORD(record.dwButtonState)) > 0 ? Mouse::WheelUp : Mouse::WheelDown;
++        } else if (record.dwEventFlags == MOUSE_MOVED) {
++          mouse.button = down ? Mouse::Left : Mouse::None;
++          mouse.motion = Mouse::Moved;
++        } else if (down != windows_left_button_) {
++          mouse.button = Mouse::Left;
++          mouse.motion = down ? Mouse::Pressed : Mouse::Released;
++        } else {
++          break;
++        }
++        windows_left_button_ = down;
++        event_buffer.Push(Event::Mouse("", mouse));
++      } break;
+     }
+   }
+   return records.size();
