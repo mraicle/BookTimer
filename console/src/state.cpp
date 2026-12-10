@@ -69,4 +69,14 @@ bool matches(const Book& book, const std::string& query) {
     return fold(book.title + " " + book.author + " " + book.subject).find(fold(query)) != std::string::npos;
 }
 
+std::optional<Date> late_pickup(const std::vector<Order>& orders, int book_id, Date today, Date latest) {
+    std::optional<Date> earliest;
+    for (const auto& order : orders) {
+        if (order.book_id != book_id || !has_reservation(order.status) || !order.pickup || order.pickup->date < today)
+            continue;
+        if (!earliest || order.pickup->date < *earliest) earliest = order.pickup->date;
+    }
+    return earliest && *earliest > latest ? earliest : std::nullopt;
+}
+
 }

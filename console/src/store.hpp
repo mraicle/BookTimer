@@ -17,6 +17,13 @@ struct StoreOptions {
     std::optional<Date> demo_date;
 };
 
+struct DemoPasswords {
+    std::string provider;
+    std::string student;
+};
+
+std::string random_code();
+
 class StoreError : public std::runtime_error {
 public:
     explicit StoreError(const char* message, bool retry = false) : std::runtime_error(message), retry(retry) {}
@@ -26,7 +33,7 @@ public:
 // One Store belongs to one worker thread and one signed-in account.
 class Store {
 public:
-    explicit Store(StoreOptions options);
+    explicit Store(StoreOptions options, const DemoPasswords* presentation = nullptr);
     ~Store();
     int data_version();
     Date today() const;
@@ -40,7 +47,7 @@ public:
     void adjust_stock(int id, int delta);
     int save_plan(const Plan& plan);
     void remove_plan(int book_id, int revision);
-    int place_order(int book_id, int copies, int quoted_price);
+    int place_order(int book_id, int copies, int quoted_price, std::string_view request_key);
     void change_order(int id, int revision, Status target);
     void schedule_pickup(int id, const PickupForm& form);
 

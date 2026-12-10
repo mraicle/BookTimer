@@ -1,0 +1,52 @@
+BookTimer Console Edition 1.0.0
+After Hours | Every page counts.
+================================
+
+INSTALL
+Extract the entire ZIP to a writable folder on Windows x64. Keep the
+EXE and the DLLs together. Open Start BookTimer.cmd from that folder.
+Windows Terminal with a monospace font and TrueColor is the preferred
+host. Keyboard controls work if the terminal does not forward mouse
+events. Use Settings for ASCII or reduced motion.
+
+NORMAL DATA
+Open Set Up Provider.cmd for the first Provider account. Choose Set up
+Provider and supply a username, display name and password. Sign in.
+Students choose Register as Student. Open Start BookTimer.cmd again for
+a second signed-in instance. Both processes share console-data under
+the extracted folder. A normal first launch starts with an empty catalog.
+
+PRESENTATION
+Open Start Demo.cmd. It opens two independent consoles with the same
+new fictional database. The launcher window shows both demo usernames,
+generated passwords and the run ID. Type the Provider credentials in
+one window and the Student credentials in the other. Keep this launcher
+window available during the demo. The demo uses December 10, 2026.
+
+Use Provider Inventory to add a book, then watch the Student Books list.
+Create a plan, order one copy, confirm it from Provider Orders, assign a
+pickup, mark it ready, and complete pickup. Watch Student order details,
+the available copy count and the recorded payment. The included
+PRESENTATION.md lists a rehearsal and the four pre-seeded plans.
+
+RESTART OR START FRESH
+To prove persistence, close both windows and run the following from the
+extracted folder twice, replacing the ID with the one shown by the launcher.
+
+    booktimer-console.exe --open-demo demo-123-456-789-123
+
+Use the credentials shown for that run. Running Start Demo.cmd again is
+the safe reset. It creates a fresh isolated database and keeps prior
+rehearsals and normal data. Demo files live in console-data\presentations.
+
+KEYS AND TROUBLESHOOTING
+Tab / Shift+Tab moves focus. Enter selects. Esc closes a dialog or logs
+out. Page Up / Page Down scroll compact views. Use approximately 65
+columns by 28 rows per window for side-by-side work. If the window is
+too small, enlarge it or scroll to the remaining controls.
+
+If a DLL is missing, extract the complete ZIP again. For a database
+access error, make sure the extracted directory is writable. If the
+database is busy, wait briefly and retry. For separate computers, use
+separate copies on local disks. Direct access to the database file is
+outside the application's security boundary.

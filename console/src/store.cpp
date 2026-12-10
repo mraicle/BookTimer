@@ -13,7 +13,7 @@ namespace booktimer {
 namespace {
 
 constexpr int console_id = 0x42544332; // BTC2
-constexpr int schema_version = 1;
+constexpr int schema_version = 2;
 constexpr int max_stock = 999;
 
 static_assert(static_cast<int>(Status::pending) == 0 && static_cast<int>(Status::confirmed) == 1 &&
@@ -88,9 +88,14 @@ bool provider_exists(sqlite3* db) {
 int identity(sqlite3* db) {
     const int id = scalar(db, "PRAGMA application_id");
     const int version = scalar(db, "PRAGMA user_version");
-    if (id == console_id && version == schema_version) return id;
+    if (id == console_id && version >= 1 && version <= schema_version) return version;
     if (id == 0 && version == 0 && scalar(db, "SELECT count(*) FROM sqlite_schema") == 0) return 0;
     throw StoreError("Choose a Console Edition database. This file belongs to another app or schema version.");
+}
+
+void check_demo_mode(sqlite3* db, bool demo) {
+    if ((scalar(db, "SELECT demo FROM console_settings WHERE id = 1") != 0) != demo)
+        throw StoreError("Use a separate database for demo data, and pass --demo-data to reopen it.");
 }
 
 bool printable(std::string_view value) {
@@ -134,6 +139,44 @@ void seed_books(sqlite3* db, Date today) {
     restock.row();
 }
 
+using PasswordHash = std::array<char, crypto_pwhash_STRBYTES>;
+
+PasswordHash hash_password(std::string_view password) {
+    PasswordHash hash{};
+    if (crypto_pwhash_str_alg(hash.data(), password.data(), password.size(), crypto_pwhash_OPSLIMIT_INTERACTIVE,
+                              crypto_pwhash_MEMLIMIT_INTERACTIVE, crypto_pwhash_ALG_ARGON2ID13) != 0)
+        throw StoreError("Password hashing could not finish. Try again.");
+    return hash;
+}
+
+void insert_account(sqlite3* db, std::string_view user, std::string_view name, Role role, const PasswordHash& hash) {
+    Statement insert(db, "INSERT INTO accounts(username,name,role,password_hash) VALUES(?,?,?,?)");
+    insert.bind(1, user);
+    insert.bind(2, name);
+    insert.bind(3, role == Role::student ? "student" : "provider");
+    insert.bind(4, hash.data());
+    insert.row();
+}
+
+void seed_presentation(sqlite3* db, const PasswordHash& provider, const PasswordHash& student) {
+    insert_account(db, "demo-provider", "Fictional Engineering Desk", Role::provider, provider);
+    insert_account(db, "demo-student", "Fictional Engineering Student", Role::student, student);
+    // This seed runs only inside the transaction for a brand-new presentation database.
+    execute(db, R"sql(
+        INSERT INTO books(id,title,author,subject,price,stock,restock) VALUES
+        (1,'Electrical Circuits Workshop','Fictional Author A','Electrical engineering',34500,6,NULL),
+        (2,'Engineering Materials Lab','Fictional Author B','Materials engineering',39500,8,NULL),
+        (3,'Thermodynamics Problem Set','Fictional Author C','Mechanical engineering',28000,0,'2026-12-12'),
+        (4,'Structural Analysis Notes','Fictional Author D','Civil engineering',32000,0,NULL);
+        INSERT INTO plans(student_id,book_id,deadline,study_days,extension_days) VALUES
+        (2,1,'2026-12-17',7,0),(2,2,'2026-12-22',7,2),
+        (2,3,'2026-12-22',7,0),(2,4,'2026-12-22',7,0);
+        INSERT INTO orders(id,student_id,book_id,title,author,quantity,unit_price,status)
+        SELECT 1,2,id,title,author,1,price,1 FROM books WHERE id=1;
+        INSERT INTO pickups(order_id,date,time,location) VALUES(1,'2026-12-13','15:30','Fictional Engineering Desk');
+    )sql");
+}
+
 Book read_book(Statement& row) {
     Book book{row.number(0), row.text(1), row.text(2), row.text(3), row.number(4), row.number(5), {},
               row.number(7), row.number(8)};
@@ -169,10 +212,21 @@ StoredOrder find_order(sqlite3* db, int id, int revision, std::optional<int> own
 
 }
 
+std::string random_code() {
+    if (sodium_init() < 0) throw StoreError("Password security could not initialize.");
+    std::array<unsigned char, 16> random{};
+    std::array<char, 33> hex{};
+    randombytes_buf(random.data(), random.size());
+    sodium_bin2hex(hex.data(), hex.size(), random.data(), random.size());
+    return hex.data();
+}
+
 void Store::Close::operator()(sqlite3* db) const { sqlite3_close(db); }
 
-Store::Store(StoreOptions options) : options_(std::move(options)) {
+Store::Store(StoreOptions options, const DemoPasswords* presentation) : options_(std::move(options)) {
     if (sodium_init() < 0) throw StoreError("Password security could not initialize.");
+    if (presentation && (!options_.demo_data || options_.demo_date != demo_today))
+        throw StoreError("Presentation setup requires its isolated demo database and date.");
     auto filename = options_.path.filename().u8string();
     for (char8_t& ch : filename) if (ch >= u8'A' && ch <= u8'Z') ch = static_cast<char8_t>(ch - u8'A' + u8'a');
     if (filename == u8"booktimer.sqlite3") throw StoreError("Choose a separate database file for Console Edition.");
@@ -196,29 +250,43 @@ Store::Store(StoreOptions options) : options_(std::move(options)) {
     check(opened_status);
     check(sqlite3_busy_timeout(db_.get(), 240));
     execute(db_.get(), "PRAGMA foreign_keys = ON");
+    int version;
     {
         // Inspect the database identity consistently before taking a writer lock.
         Transaction read(db_.get(), false);
-        const int id = identity(db_.get());
+        version = identity(db_.get());
+        if (presentation && version != 0) throw StoreError("That demo already exists. Start a fresh demonstration.");
+        if (version != 0) check_demo_mode(db_.get(), options_.demo_data);
         read.commit();
-        if (id == 0) {
-            Transaction init(db_.get(), true);
-            if (identity(db_.get()) == 0) {
-                execute(db_.get(), console_schema);
-                Statement marker(db_.get(), "INSERT INTO console_settings VALUES(1,?)");
-                marker.bind(1, options_.demo_data ? 1 : 0);
-                marker.row();
-                if (options_.demo_data) seed_books(db_.get(), today());
-                const auto tag = "PRAGMA application_id = " + std::to_string(console_id);
-                const auto version = "PRAGMA user_version = " + std::to_string(schema_version);
-                execute(db_.get(), tag.c_str());
-                execute(db_.get(), version.c_str());
-            }
-            init.commit();
-        }
     }
-    if ((scalar(db_.get(), "SELECT demo FROM console_settings WHERE id = 1") != 0) != options_.demo_data)
-        throw StoreError("Use a separate database for demo data, and pass --demo-data to reopen it.");
+    if (version != schema_version) {
+        PasswordHash provider{}, student{};
+        if (presentation) {
+            provider = hash_password(presentation->provider);
+            student = hash_password(presentation->student);
+        }
+        Transaction init(db_.get(), true);
+        version = identity(db_.get());
+        if (presentation && version != 0) throw StoreError("That demo already exists. Start a fresh demonstration.");
+        if (version == 0) {
+            execute(db_.get(), console_schema);
+            Statement marker(db_.get(), "INSERT INTO console_settings VALUES(1,?)");
+            marker.bind(1, options_.demo_data ? 1 : 0);
+            marker.row();
+            if (presentation) seed_presentation(db_.get(), provider, student);
+            else if (options_.demo_data) seed_books(db_.get(), today());
+            const auto tag = "PRAGMA application_id = " + std::to_string(console_id);
+            execute(db_.get(), tag.c_str());
+        } else {
+            check_demo_mode(db_.get(), options_.demo_data);
+        }
+        if (version < 2) {
+            execute(db_.get(), console_schema_c3);
+            const auto tag = "PRAGMA user_version = " + std::to_string(schema_version);
+            execute(db_.get(), tag.c_str());
+        }
+        init.commit();
+    }
     // A filesystem without WAL support may retain its journal mode.
     execute(db_.get(), "PRAGMA journal_mode = WAL");
 }
@@ -288,21 +356,13 @@ void Store::create_account(std::string username, std::string name, std::string_v
     if (!valid_text(name, 80)) throw StoreError("Enter a name of up to 80 bytes.");
     if (password.size() < 15 || password.size() > 128 || !printable(password))
         throw StoreError("Use a password of 15–128 bytes without control characters.");
-    std::array<char, crypto_pwhash_STRBYTES> hash{};
-    if (crypto_pwhash_str_alg(hash.data(), password.data(), password.size(), crypto_pwhash_OPSLIMIT_INTERACTIVE,
-                              crypto_pwhash_MEMLIMIT_INTERACTIVE, crypto_pwhash_ALG_ARGON2ID13) != 0)
-        throw StoreError("Password hashing could not finish. Try again.");
+    const auto hash = hash_password(password);
     Transaction write(db_.get(), true);
     if (role == Role::provider && provider_exists(db_.get())) throw StoreError("A Provider account already exists.");
     Statement existing(db_.get(), "SELECT 1 FROM accounts WHERE username=?");
     existing.bind(1, username);
     if (existing.row()) throw StoreError("That username is already registered.");
-    Statement insert(db_.get(), "INSERT INTO accounts(username,name,role,password_hash) VALUES(?,?,?,?)");
-    insert.bind(1, username);
-    insert.bind(2, name);
-    insert.bind(3, role == Role::student ? "student" : "provider");
-    insert.bind(4, hash.data());
-    insert.row();
+    insert_account(db_.get(), username, name, role, hash);
     write.commit();
 }
 
@@ -427,9 +487,23 @@ void Store::remove_plan(int book_id, int revision) {
     write.commit();
 }
 
-int Store::place_order(int book_id, int copies, int quoted_price) {
+int Store::place_order(int book_id, int copies, int quoted_price, std::string_view request_key) {
     Transaction write(db_.get(), true);
     require(Role::student);
+    if (request_key.size() != 32 || !std::ranges::all_of(request_key, [](char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    })) throw StoreError("Open the checkout again to get a valid submission.");
+    {
+        Statement previous(db_.get(), "SELECT o.id,o.book_id,o.quantity,o.unit_price FROM order_submissions s "
+                                      "JOIN orders o ON o.id=s.order_id WHERE s.student_id=? AND s.request_key=?");
+        previous.bind(1, account_->id);
+        previous.bind(2, request_key);
+        if (previous.row()) {
+            if (previous.number(1) != book_id || previous.number(2) != copies || previous.number(3) != quoted_price)
+                throw StoreError("This checkout was already used. Review the order before placing another.");
+            return previous.number(0);
+        }
+    }
     const auto book = find_book(db_.get(), book_id);
     if (quoted_price != book.price) throw StoreError("The price changed. Review the current price and place the order again.");
     if (copies < 1 || copies > book.stock - book.reserved) throw StoreError("That quantity is no longer available.");
@@ -442,6 +516,11 @@ int Store::place_order(int book_id, int copies, int quoted_price) {
     insert.bind(6, book.price);
     insert.row();
     const int id = static_cast<int>(sqlite3_last_insert_rowid(db_.get()));
+    Statement submission(db_.get(), "INSERT INTO order_submissions(student_id,request_key,order_id) VALUES(?,?,?)");
+    submission.bind(1, account_->id);
+    submission.bind(2, request_key);
+    submission.bind(3, id);
+    submission.row();
     write.commit();
     return id;
 }

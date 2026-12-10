@@ -150,7 +150,7 @@ Element planner(Console& ui) {
             if (i < std::lround(meter * bars)) fill += state.ascii ? "=" : "━";
             else track += state.ascii ? "-" : "─";
         }
-        recommendation = slab(vbox({
+        Elements recommendation_lines{
             gap(), point("LIVE RECOMMENDATION", muted), gap(),
             point(std::move(guidance.title), guidance.ink),
             copy(std::move(guidance.message)), gap(),
@@ -158,9 +158,15 @@ Element planner(Console& ui) {
             detail("Latest buy", iso_date(dates.latest)), gap(),
             point("SLACK  " + std::to_string(rolling) + (rolling == 1 || rolling == -1 ? " day" : " days"), guidance.ink),
             hbox({label(std::move(fill), guidance.ink), label(std::move(track), border)}),
-            label(dates.slack < 0 ? "Short of the study window" : "Time before the latest buy date", muted),
-            gap()
-        }), accent);
+            label(dates.slack < 0 ? "Short of the study window" : "Time before the latest buy date", muted)
+        };
+        if (const auto pickup = late_pickup(state.orders, book->id, state.today, dates.latest)) {
+            recommendation_lines.push_back(gap());
+            recommendation_lines.push_back(copy("Earliest scheduled pickup is " + short_date(*pickup) +
+                                                ", after the latest buy date.", pale_rose));
+        }
+        recommendation_lines.push_back(gap());
+        recommendation = slab(vbox(std::move(recommendation_lines)), accent);
     } else {
         recommendation = slab(vbox({gap(), point("CHECK YOUR INPUTS", pale_rose), gap(),
                                     copy(validation, cream), gap()}), pale_rose);
@@ -222,13 +228,19 @@ Element catalog(Console& ui) {
                 const auto* item = ui.state.book(id);
                 if (!item) return;
                 const int qty = ui.state.quantity;
-                const int price = item->price;
+                auto& attempt = ui.state.checkout;
+                if (!attempt || attempt->book_id != id || attempt->quantity != qty || attempt->price != item->price) {
+                    try { attempt = Checkout{id, qty, item->price, random_code()}; }
+                    catch (const StoreError& error) { ui.notify(error.what(), true); return; }
+                }
                 ui.confirm("Place order?", item->title + " / " + std::to_string(qty) + " copies / " +
                            price_label(std::int64_t{qty} * item->price) + ". Pay at pickup when confirmed.", "Place order",
-                           [&ui, id, qty, price] {
-                               ui.perform([id, qty, price](Store& store) { return store.place_order(id, qty, price); },
-                                          {}, [&ui, id](int order) {
-                                   if (ui.state.page == Page::books && ui.state.catalog_book == id) {
+                           [&ui, checkout = *attempt] {
+                               ui.perform([checkout](Store& store) {
+                                   return store.place_order(checkout.book_id, checkout.quantity, checkout.price, checkout.key);
+                               }, {}, [&ui, checkout](int order) {
+                                   if (ui.state.checkout && ui.state.checkout->key == checkout.key) ui.state.checkout.reset();
+                                   if (ui.state.page == Page::books && ui.state.catalog_book == checkout.book_id) {
                                        ui.state.student_order = order;
                                        ui.go(Page::student_orders, "history-" + std::to_string(order));
                                    }

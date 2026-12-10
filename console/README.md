@@ -2,7 +2,15 @@
 
 **After Hours** · Every page counts.
 
-Phase C2 persists Student and Provider activity in a dedicated SQLite database. Two Console Edition processes on the same computer can sign in independently and see each other's relevant commits within the application.
+Phase C3 packages and verifies the persistent Console Edition. Two processes on the same computer can sign in independently and see relevant commits in the After Hours interface.
+
+## Portable Windows release
+
+Extract the Windows x64 ZIP into a writable local folder. Keep the executable and both DLLs together. Use **Start BookTimer.cmd** for normal operation, **Set Up Provider.cmd** to create the initial Provider, and **Start Demo.cmd** for a fresh two-window fictional rehearsal. The release uses the Windows Universal CRT and Windows console APIs. Windows Terminal is the preferred host. Keyboard navigation works on hosts that do not report mouse events. The supplied **Quick Start.txt** covers common startup and database problems.
+
+The launcher prints generated Provider and Student credentials for that rehearsal. Rerunning it is the safe reset and creates a fresh isolated database. Use `booktimer-console.exe --open-demo RUN-ID` to reopen an earlier run. [Presentation walkthrough](PRESENTATION.md)
+
+Use [Building the academic source submission](BUILDING.md) to build from the separate source ZIP or reproduce both release archives and their checksums. The source ZIP contains the Console Edition project and the Windows packaging scripts.
 
 ## Build and run
 
@@ -61,12 +69,13 @@ The planner uses `adjusted deadline = original deadline + confirmed extension`, 
 | `books` and `inventory` view | Book details, price in centavos, on-hand stock, and an optional restock date. The view sums reservations from confirmed and ready orders. |
 | `plans` | One plan per Student and title. A revision checks stale edits. A removed plan retains its revision so an old form cannot overwrite a recreated plan. |
 | `orders` | Student and book references, title, author and price snapshots, quantity, status, revision, and a cancellation or rejection note. |
+| `order_submissions` | Maps each student's checkout key to the accepted order. Retrying the same key and quote returns that order. The C3 migration adds the table and preserves existing records. |
 | `pickups` and `payments` | At most one pickup and one payment per order. Payment stores the Provider, exact amount, and recorded time. |
 | `console_settings` | Marks a database as normal or demo when it is initialized. |
 
 A single worker owns each instance's SQLite connection. It enables foreign keys, requests WAL, and checks [SQLite's `data_version`](https://sqlite.org/pragma.html#pragma_data_version) about every 500 ms. When another connection commits, the worker reads a consistent snapshot. Successful local mutations request a snapshot immediately. The UI retains selection, scroll position and drafts as it applies the snapshot. Argon2id and SQLite execute on the worker, and FTXUI receives the results as events. [SQLite WAL documentation](https://sqlite.org/wal.html)
 
-An immediate write transaction makes each stock or order decision against current records. Pending orders leave stock available. Confirmed and ready orders reserve copies through their status. Cancelling a pending or confirmed order retains its history and releases any reservation. Completion records one payment, deducts physical stock, and releases the reservation in the same transaction. A stale order, price quote, inventory edit, study plan, or pickup edit must be reviewed again before the application accepts it. [libsodium password hashing documentation](https://doc.libsodium.org/password_hashing/default_phf)
+An immediate write transaction makes each stock or order decision against current records. Pending orders leave stock available. Confirmed and ready orders reserve copies through their status. Cancelling a pending or confirmed order retains its history and releases any reservation. Completion records one payment, deducts physical stock, and releases the reservation in the same transaction. A stale order, price quote, inventory edit, study plan, or pickup edit must be reviewed again before the application accepts it. The planner warns if the earliest future scheduled pickup for its title falls after the latest buy date. [libsodium password hashing documentation](https://doc.libsodium.org/password_hashing/default_phf)
 
 ## Interface and source
 
@@ -82,7 +91,7 @@ Tab and Shift+Tab move focus. Enter selects, Esc dismisses dialogs or logs out, 
 | `src/artwork.*`, `src/animation.*` | Render the After Hours scenes and schedule elapsed-time animations. |
 | `tests/model_test.cpp` | Exercises calendar rules, authentication, isolation, concurrency, stock, payments, locks and persistence. |
 
-## Verification
+## C2 reference measurements
 
 The Windows Release build passed. `ctest --test-dir console/build --output-on-failure --repeat until-fail:3` passed all three runs. The tests include concurrent setup, duplicate usernames, invalid credentials, ownership and role checks, a last-copy race, stale edits, a concurrent completion race, WAL reads during a writer lock, bounded busy errors, and reopening the database.
 
@@ -100,8 +109,8 @@ The harness sampled an independent SQLite reader and the receiving application's
 
 Separate checks opened the same installation-local database from two working directories, checked the actual Manila date and ASCII mode, and exercised all four planner outcomes using a new demo database.
 
-## Limits
+## Release limits
 
 C2 is for separate processes on one machine. It loads the catalog and authorized order list into each process, so the polling design is sized for classroom workloads. Checkout uses one title per order. Completion records payment at pickup. Authentication is per process and does not persist a session across restarts. Windows Terminal physical mouse behavior and emulator-specific flicker still need a manual check.
 
-Suggested checkpoint message is `Persist BookTimer Console records and synchronize live instances`.
+Suggested checkpoint message is `Verify and package BookTimer Console Edition 1.0.0`.

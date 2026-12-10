@@ -85,6 +85,13 @@ struct PickupForm {
     int revision = 0;
 };
 
+struct Checkout {
+    int book_id;
+    int quantity;
+    int price;
+    std::string key;
+};
+
 struct Snapshot {
     std::optional<Account> account;
     bool provider_exists = false;
@@ -101,6 +108,7 @@ struct State : Snapshot {
     PlannerForm planner;
     BookForm add_book;
     PickupForm pickup;
+    std::optional<Checkout> checkout;
     std::string catalog_search;
     std::string inventory_search;
     int catalog_book = 0;
@@ -127,5 +135,6 @@ std::string price_label(std::int64_t centavos);
 bool matches(const Book& book, const std::string& query);
 std::optional<int> parse_price(std::string_view text);
 std::string edit_price(int cents);
+std::optional<Date> late_pickup(const std::vector<Order>& orders, int book_id, Date today, Date latest);
 
 }

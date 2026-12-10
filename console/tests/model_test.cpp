@@ -3,6 +3,7 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <array>
 #include <barrier>
 #include <chrono>
 #include <filesystem>
@@ -114,8 +115,21 @@ void persistence(const std::filesystem::path& folder) {
     first.save_plan({book, demo_today + days{13}, 3, 0});
     require(rejected([&] { first.save_plan(plan); }, "changed"), "stale deleted and recreated plan");
 
-    const int a = first.place_order(book, 1, 975);
-    const int b = bob.place_order(book, 1, 975);
+    const auto request = random_code();
+    std::barrier checkout_start(2);
+    auto checkout = [&] {
+        Store student(path);
+        student.sign_in("alice", password);
+        checkout_start.arrive_and_wait();
+        return student.place_order(book, 1, 975, request);
+    };
+    auto order_a = std::async(std::launch::async, checkout);
+    auto order_b = std::async(std::launch::async, checkout);
+    const int a = order_a.get();
+    require(order_b.get() == a, "concurrent retry shares one order");
+    require(rejected([&] { first.place_order(book, 2, 975, request); }, "already used"), "same key different quote");
+    const int b = bob.place_order(book, 1, 975, request);
+    require(b != a, "submission keys are scoped to the student");
     require(first.snapshot().orders.size() == 1 && bob.snapshot().orders.size() == 1 &&
             second.snapshot().orders.size() == 2, "private student orders and full Provider queue");
     require(rejected([&] { bob.change_order(a, 1, Status::cancelled); }, "unavailable"), "private cancellation");
@@ -149,10 +163,16 @@ void persistence(const std::filesystem::path& folder) {
     require(rejected([&] { second.change_order(loser, 1, Status::rejected); }, "changed"), "stale order mutation");
     require(rejected([&] { second.change_order(loser, 2, Status::ready); }, "assign"), "required pickup");
     second.schedule_pickup(loser, {"2026-12-11", "15:30", "Reading room", 2});
+    const auto pickup_orders = (loser == a ? first : bob).snapshot().orders;
+    require(late_pickup(pickup_orders, book, demo_today, demo_today) == demo_today + days{1},
+            "a late scheduled pickup gets a warning");
+    require(!late_pickup(pickup_orders, book, demo_today, demo_today + days{1}),
+            "a pickup on the cutoff is timely");
     require(rejected([&] { second.schedule_pickup(loser, {"2026-12-12", "15:30", "Elsewhere", 2}); }, "changed"),
             "stale pickup mutation");
     second.save_book(book, 1, {"Updated title", "Writer", "12.00", "1", "2026-12-17"});
-    require(rejected([&] { first.place_order(book, 1, 975); }, "price changed"), "stale price");
+    require(rejected([&] { first.place_order(book, 1, 975, random_code()); }, "price changed"), "stale price");
+    require(rejected([&] { first.place_order(book, 1, 975, "invalid"); }, "valid submission"), "malformed key");
     require(rejected([&] { second.save_book(book, 1, {"Stale", "Writer", "12.00", "1", ""}); }, "changed"),
             "stale catalog edit");
     second.change_order(loser, 3, Status::ready);
@@ -187,18 +207,41 @@ void persistence(const std::filesystem::path& folder) {
     require(steady_clock::now() - started < 1s, "database lock timeout");
     require(sqlite3_exec(locked, "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK, "release lock");
     second.adjust_stock(book, 1);
+    const int retried = (loser == a ? first : bob).place_order(book, 1, 975, request);
+    require(retried == loser && second.snapshot().orders.size() == 2, "recorded quote survives retry after price changes");
 
     first.sign_out();
     require(first.snapshot().books.empty() && first.snapshot().orders.empty(), "logout clears account data");
     Store reopened(path);
     reopened.sign_in("desk", password);
     require(order(reopened, loser).paid == 975 && reopened.snapshot().books.front().stock == 1, "persists on reopen");
+    require(sqlite3_exec(locked, "DROP TABLE order_submissions; PRAGMA user_version=1;", nullptr, nullptr, nullptr) ==
+            SQLITE_OK, "construct isolated v1 database with history");
+    Store migrated(path);
+    migrated.sign_in("desk", password);
+    require(order(migrated, loser).paid == 975 && migrated.snapshot().books.front().stock == 1 &&
+            migrated.snapshot().orders.size() == 2, "v1 migration preserves history and stock");
     const StoreOptions demo{folder / "demo.sqlite3", true, false, demo_today};
     Store demo_store(demo);
     demo_store.register_student("fictional", "Fictional Reader", password);
     demo_store.sign_in("fictional", password);
     require(demo_store.snapshot().books.size() == 5 && reopened.snapshot().books.size() == 1, "separate opt-in demo");
     require(rejected([&] { Store({path.path, true, false, demo_today}); }, "separate"), "normal file cannot be seeded");
+    const DemoPasswords demo_passwords{random_code(), random_code()};
+    const StoreOptions rehearsal{folder / "presentation.sqlite3", true, false, demo_today};
+    Store presentation(rehearsal, &demo_passwords);
+    presentation.sign_in("demo-student", demo_passwords.student);
+    const auto fixtures = presentation.snapshot();
+    require(fixtures.account->role == Role::student && fixtures.plans.size() == 4 && fixtures.orders.size() == 1,
+            "seeded presentation account, plans and history");
+    const std::array expected{Advice::buy_now, Advice::buy_by, Advice::wait_for_restock, Advice::use_alternative};
+    for (std::size_t i = 0; i < fixtures.plans.size(); ++i) {
+        const auto& p = fixtures.plans[i];
+        const auto& book = fixtures.books[i];
+        require(preview(p.deadline, p.study_days, p.extension_days, demo_today, book.stock - book.reserved,
+                        book.restock).advice == expected[i], "presentation recommendation");
+    }
+    require(rejected([&] { Store(rehearsal, &demo_passwords); }, "already exists"), "existing demo stays intact");
     require(rejected([&] { Store({folder / "booktimer.sqlite3", false, false, demo_today}); }, "separate"),
             "Web Edition filename refused before opening");
     {
