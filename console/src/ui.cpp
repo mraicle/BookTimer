@@ -4,6 +4,7 @@
 #include <ftxui/dom/node.hpp>
 #include <ftxui/screen/string.hpp>
 #include <ftxui/screen/terminal.hpp>
+#include <sodium.h>
 
 #include <algorithm>
 #include <array>
@@ -161,6 +162,24 @@ bool student_page(Page page) {
     return page >= Page::home && page <= Page::student_orders;
 }
 
+bool auth_page(Page page) {
+    return page == Page::roles || page == Page::registration || page == Page::provider_setup;
+}
+
+void wipe(std::string& value) {
+    sodium_memzero(value.data(), value.size());
+    value.clear();
+}
+
+struct Password {
+    std::string value;
+    ~Password() { wipe(value); }
+};
+
+std::string mask_password(std::string_view value) {
+    return std::string(std::ranges::count_if(value, [](unsigned char ch) { return (ch & 0xC0) != 0x80; }), '*');
+}
+
 std::string nav_id(Page page) {
     return "nav-" + std::to_string(static_cast<int>(page));
 }
@@ -205,10 +224,10 @@ Element order_details(const Order& order) {
     Elements rows{
         point(order_ref(order.id) + "  /  " + status_name(order.status), status_ink(order.status)),
         gap(),
-        copy(order.title, cream),
+        copy(order.title, cream), copy(order.author),
         detail("Copies", std::to_string(order.quantity)),
         detail("Order total", price_label(std::int64_t{order.quantity} * order.unit_price)),
-        detail("Payment", order.status == Status::completed ? "Collected at pickup" :
+        detail("Payment", order.paid ? "Recorded  " + price_label(*order.paid) :
             active(order.status) ? "Pay at pickup" : "Nothing due"),
         gap()
     };
@@ -223,23 +242,33 @@ Element order_details(const Order& order) {
     return vbox(std::move(rows));
 }
 
-Console::Console(App& terminal, bool reduced, bool ascii)
-    : terminal_(terminal), ambient_([&terminal] { terminal.PostEvent(Event::Custom); }) {
+Console::Console(App& terminal, StoreOptions options, bool reduced, bool ascii)
+    : terminal_(terminal), ambient_([&terminal] { terminal.PostEvent(Event::Custom); }),
+      demo_data_(options.demo_data), demo_date_(options.demo_date.has_value()), setup_provider_(options.setup_provider),
+      store_(std::move(options), [&terminal] { terminal.PostEvent(Event::Custom); }) {
     state.reduced_motion = reduced;
     state.ascii = ascii;
     if (reduced) go(Page::roles);
 }
 
+Console::~Console() { wipe(password_); }
+
 void Console::go(Page page, std::string requested_focus) {
+    if (page >= Page::home && (!state.account ||
+        student_page(page) != (state.account->role == Role::student))) return;
+    if (page == Page::provider_setup && (!setup_provider_ || state.provider_exists)) return;
+    wipe(password_);
     const Page before = state.page;
     const bool same_portal = (student_page(before) && student_page(page)) ||
                              (before >= Page::overview && page >= Page::overview);
     state.page = page;
+    if (page == Page::planner && !state.planner.book_id && state.planner.deadline.empty())
+        set_book_for_plan(state.catalog_book);
     dialog_ = Dialog::none;
     commit_ = {};
     focused_ = std::move(requested_focus);
     if (focused_.empty()) {
-        if (page == Page::roles) focused_ = "role-student";
+        if (auth_page(page)) focused_ = "auth-user";
         else if (page == Page::settings) focused_ = "setting-motion";
         else focused_ = nav_id(page);
     }
@@ -248,6 +277,7 @@ void Console::go(Page page, std::string requested_focus) {
     scroll_ = 0;
     reveal_focus_ = true;
     list_offsets_.clear();
+    list_anchors_.clear();
     artwork_.reset(motion);
     motion.clear(same_portal);
     ambient_.enable(false);
@@ -265,19 +295,121 @@ void Console::notify(std::string message, bool error) {
     motion.reset("notice");
 }
 
-void Console::result(std::string error, std::string success) {
-    if (error.empty()) notify(std::move(success));
-    else notify(std::move(error), true);
+void Console::perform(AsyncStore::Action action, std::string success, std::function<void(int)> completed) {
+    if (!database_ready_ || working_) return;
+    working_ = true;
+    store_.submit(std::move(action), [this, success = std::move(success), completed = std::move(completed)]
+                  (int result, const std::string& error) {
+        working_ = false;
+        if (!error.empty()) notify(error, true);
+        else {
+            if (completed) completed(result);
+            if (!success.empty()) notify(success);
+        }
+    });
+}
+
+void Console::mutate(std::function<void(Store&)> action, std::string success, std::function<void()> completed) {
+    perform([action = std::move(action)](Store& store) { action(store); return 0; }, std::move(success),
+            [completed = std::move(completed)](int) { if (completed) completed(); });
+}
+
+void Console::receive_updates() {
+    for (auto& update : store_.take_updates()) {
+        if (update.snapshot) {
+            const auto& incoming = *update.snapshot;
+            const bool account_changed = (state.account ? state.account->id : 0) !=
+                                         (incoming.account ? incoming.account->id : 0);
+            if (account_changed) {
+                const bool reduced = state.reduced_motion;
+                const bool ascii = state.ascii;
+                state = {};
+                state.reduced_motion = reduced;
+                state.ascii = ascii;
+                new_books_.clear();
+                changed_orders_.clear();
+            }
+            const auto now = Motion::Clock::now();
+            const auto expired = [now](const auto& item) {
+                return !item.second || now - *item.second >= std::chrono::milliseconds{850};
+            };
+            std::erase_if(new_books_, expired);
+            std::erase_if(changed_orders_, expired);
+            int additions = 0;
+            int changes = 0;
+            if (state.account && !account_changed) {
+                for (const auto& book : incoming.books) {
+                    if (!state.book(book.id)) { new_books_[book.id] = now; ++additions; }
+                }
+                for (const auto& order : incoming.orders) {
+                    const auto* previous = state.order(order.id);
+                    if (!previous || previous->status != order.status || previous->revision != order.revision) {
+                        changed_orders_[order.id] = now;
+                        ++changes;
+                    }
+                }
+            }
+            static_cast<Snapshot&>(state) = std::move(*update.snapshot);
+            if (!database_ready_ && auth_page(state.page)) focus("auth-user");
+            database_ready_ = true;
+            preserve_list_positions_ = !account_changed;
+            if (account_changed) {
+                username_.clear();
+                name_.clear();
+                cursors_.clear();
+                go(!state.account ? Page::roles : state.account->role == Role::student ? Page::home : Page::overview);
+            } else if (!working_ && dialog_ == Dialog::none && notice_.empty()) {
+                if (additions && state.page == Page::books) notify("New titles arrived on the shelves.");
+                else if (changes && state.page >= Page::home) notify("Order details updated.");
+            }
+        }
+        if (update.complete) update.complete(update.value, update.error);
+        if (!update.sync_warning.empty() && update.error.empty()) notify(update.sync_warning, true);
+    }
+}
+
+Ink Console::live_ink(Activity& activity, int id, Ink base) {
+    const auto entry = activity.find(id);
+    if (entry == activity.end() || state.reduced_motion) return base;
+    const double progress = motion.progress(entry->second, std::chrono::milliseconds{850});
+    if (progress >= 1) activity.erase(entry);
+    return blend(gold, base, progress);
+}
+
+Ink Console::book_activity(int id) { return live_ink(new_books_, id, muted); }
+Ink Console::order_activity(const Order& order) { return live_ink(changed_orders_, order.id, status_ink(order.status)); }
+
+void Console::sign_out() {
+    mutate([](Store& store) { store.sign_out(); }, "Signed out.", [this] {
+        if (!state.account) return;
+        // Clear private records even if the follow-up snapshot temporarily failed.
+        const bool reduced = state.reduced_motion;
+        const bool ascii = state.ascii;
+        const Date date = state.today;
+        const bool provider_exists = state.provider_exists;
+        state = {};
+        state.reduced_motion = reduced;
+        state.ascii = ascii;
+        state.today = date;
+        state.provider_exists = provider_exists;
+        new_books_.clear();
+        changed_orders_.clear();
+        cursors_.clear();
+        go(Page::roles);
+    });
 }
 
 void Console::set_book_for_plan(int book_id) {
     state.planner = {};
+    if (!book_id && !state.books.empty()) book_id = state.books.front().id;
     state.planner.book_id = book_id;
+    state.planner.deadline = iso_date(std::min(last_input_date, state.today + std::chrono::days{12}));
     const auto saved = std::ranges::find(state.plans, book_id, &Plan::book_id);
     if (saved != state.plans.end()) {
         state.planner.deadline = iso_date(saved->deadline);
         state.planner.study = std::to_string(saved->study_days);
         state.planner.extension = std::to_string(saved->extension_days);
+        state.planner.revision = saved->revision;
     }
 }
 
@@ -290,7 +422,7 @@ Element Console::take_control(Control control, Element view) {
 }
 
 Element Console::button(std::string id, std::string title, std::function<void()> action,
-                        bool primary, bool selected, std::string group, int indent, std::string trailing) {
+                        bool primary, bool selected, std::string group, int indent, std::string trailing, Ink trailing_ink) {
     const bool has_focus = registering_ && focused_ == id;
     const bool hover = registering_ && hovered_ == id;
     const double wash = motion.slide("hover/" + id, hover ? 1.0 : 0.0, 155, 0.0);
@@ -306,7 +438,7 @@ Element Console::button(std::string id, std::string title, std::function<void()>
                     space(2 - offset), std::move(caption)};
     if (!trailing.empty()) {
         pieces.push_back(filler());
-        pieces.push_back(label(std::move(trailing), muted));
+        pieces.push_back(label(std::move(trailing), trailing_ink));
     }
     if (primary && trailing.empty()) pieces.push_back(space(1));
     pieces.push_back(space(1));
@@ -315,33 +447,36 @@ Element Console::button(std::string id, std::string title, std::function<void()>
 }
 
 Element Console::input(std::string id, std::string title, std::string& value,
-                       std::string hint, int limit, bool compact, std::function<void()> on_change) {
+                       std::string hint, int limit, bool compact, std::function<void()> on_change, bool secret) {
     const bool has_focus = registering_ && focused_ == id;
     const int room = compact ? 5 : std::min(width_ < 102 ? 19 : 25, width_ - 22);
     auto& cursor = cursors_.try_emplace(id, value.size()).first->second;
     cursor = std::min(cursor, value.size());
     while (cursor > 0 && cursor < value.size() && (value[cursor] & 0xC0) == 0x80) --cursor;
+    const auto display = [secret](std::string_view part) {
+        return secret ? mask_password(part) : std::string(part);
+    };
     std::size_t first = 0;
     if (has_focus) {
-        while (first < cursor && string_width(std::string_view(value).substr(first, cursor - first)) >= room - 1) {
+        while (first < cursor && string_width(display(std::string_view(value).substr(first, cursor - first))) >= room - 1) {
             first = next_glyph(value, first);
         }
     }
     Element content;
     if (has_focus) {
         const auto right = next_glyph(value, cursor);
-        const std::string before = value.substr(first, cursor - first);
-        const std::string caret = cursor == right ? " " : value.substr(cursor, right - cursor);
+        const std::string before = display(std::string_view(value).substr(first, cursor - first));
+        const std::string caret = cursor == right ? " " : display(std::string_view(value).substr(cursor, right - cursor));
         const int remaining = room - string_width(before) - string_width(caret);
         content = hbox({label(before), label(caret, midnight) | bgcolor(pigment(gold)),
-                        clipped(value.substr(right), remaining)});
+                        clipped(display(std::string_view(value).substr(right)), remaining)});
     } else {
-        content = value.empty() ? clipped(hint, room, muted) : clipped(value, room);
+        content = value.empty() ? clipped(hint, room, muted) : clipped(display(value), room);
     }
     auto field = hbox({space(1), std::move(content) | xflex, space(1)}) |
                  size(WIDTH, EQUAL, room + 2) |
                  bgcolor(pigment(has_focus ? Ink{75, 49, 68} : surface));
-    field = take_control({std::move(id), {}, std::move(on_change), {}, &value, limit, 1, first}, std::move(field));
+    field = take_control({std::move(id), {}, std::move(on_change), {}, &value, limit, 1, first, secret}, std::move(field));
     if (title.empty()) return field;
     return hbox({label(std::move(title), muted) | size(WIDTH, EQUAL, 13), std::move(field)});
 }
@@ -359,6 +494,7 @@ Element Console::stepper(std::string id, std::string title, std::string& value, 
 
 void Console::reset_list(const std::string& id) {
     list_offsets_.erase(id);
+    list_anchors_.erase(id);
 }
 
 Element Console::list(std::string id, const std::vector<int>& entries, int selected,
@@ -369,7 +505,12 @@ Element Console::list(std::string id, const std::vector<int>& entries, int selec
     const int maximum = std::max(0, count - limit);
     auto& offset = list_offsets_.try_emplace(id, current == entries.end() ? 0 :
         std::clamp(static_cast<int>(current - entries.begin()) - limit + 1, 0, maximum)).first->second;
+    if (preserve_list_positions_ && offset > 0 && list_anchors_.contains(id)) {
+        const auto anchor = std::ranges::find(entries, list_anchors_.at(id));
+        if (anchor != entries.end()) offset = static_cast<int>(anchor - entries.begin());
+    }
     offset = std::clamp(offset, 0, maximum);
+    list_anchors_[id] = entries[offset];
     const int end = std::min(count, offset + limit);
     Elements contents;
     for (int i = offset; i < end; ++i) contents.push_back(row(entries[i]));
@@ -422,22 +563,67 @@ Element Console::startup() {
 }
 
 Element Console::roles() {
+    const bool signing_in = state.page == Page::roles;
+    const bool provider = state.page == Page::provider_setup;
     const double wash = motion.slide("role-title", 1.0, 320, 0.0);
-    auto menu = [this](int index, std::string id, std::string title, std::string summary, auto action) {
+    auto menu = [this](int index, std::string id, std::string title, auto action) {
         const double entered = motion.slide("entry/" + id, 1.0, 320, 0.0, index * 65);
         auto row = button(std::move(id), std::move(title), action, index == 0, {}, "role",
-                          static_cast<int>((1 - entered) * 8), width_ > 51 ? std::move(summary) : "");
+                          static_cast<int>((1 - entered) * 5));
         return std::move(row) | size(WIDTH, EQUAL, wide() ? 48 : std::min(width_, 48));
     };
     Elements menu_rows{point("A F T E R   H O U R S", blend(border, pale_rose, wash)),
-                       gap(), point("BookTimer", gold), label("Every page counts."), gap(),
-                       menu(0, "role-student", "Student", "Study & order", [this] { go(Page::home); }),
-                       menu(1, "role-provider", "Provider", "Manage the shelves", [this] { go(Page::overview); }),
-                       menu(2, "role-settings", "Settings", "Motion & display", [this] { go(Page::settings); }),
-                       menu(3, "role-exit", "Exit", "Close BookTimer", [this] { exit_prompt(); })};
+                       gap(), point(signing_in ? "Sign in to BookTimer" : provider ? "Initial Provider setup" :
+                                    "Create a Student account", gold),
+                       label(signing_in ? "Every page counts." : "Choose a password of 15–128 bytes."), gap()};
+    if (database_ready_) {
+        menu_rows.push_back(input("auth-user", "Username", username_, "", 32));
+        if (!signing_in) menu_rows.push_back(input("auth-name", "Name", name_, "Full name", 80));
+        menu_rows.push_back(input("auth-password", "Password", password_, "", 128, false, {}, true));
+        menu_rows.push_back(gap());
+        menu_rows.push_back(menu(0, "auth-submit", working_ ? "Working..." : signing_in ? "Sign in" :
+                                 provider ? "Create Provider" : "Register Student", [this] { authenticate(); }));
+        if (signing_in) {
+            menu_rows.push_back(menu(1, "role-register", "Register as Student", [this] { go(Page::registration); }));
+            if (!state.provider_exists) {
+                if (setup_provider_) {
+                    menu_rows.push_back(menu(2, "role-setup", "Set up Provider", [this] { go(Page::provider_setup); }));
+                } else {
+                    menu_rows.push_back(copy("First run? Launch with --setup-provider."));
+                }
+            }
+        } else {
+            menu_rows.push_back(menu(1, "auth-back", "Back to sign in", [this] { go(Page::roles); }));
+        }
+    } else {
+        menu_rows.push_back(copy("Opening the Console Edition database..."));
+    }
+    if (signing_in) {
+        menu_rows.push_back(menu(3, "role-settings", "Settings", [this] { go(Page::settings); }));
+        menu_rows.push_back(menu(4, "role-exit", "Exit", [this] { exit_prompt(); }));
+    }
     auto room = vbox({artwork(true), label("THE LATE-NIGHT READING ROOM", muted) | hcenter});
     if (!wide()) return vbox({gap(), vbox(std::move(menu_rows)), gap(2), std::move(room)});
     return vbox({gap(short_window() ? 1 : 3), columns(vbox(std::move(menu_rows)), std::move(room), 46)});
+}
+
+void Console::authenticate() {
+    if (!database_ready_ || working_) return;
+    const Page page = state.page;
+    auto secret = std::make_shared<Password>();
+    secret->value = password_;
+    wipe(password_);
+    cursors_.erase("auth-password");
+    if (page == Page::roles) {
+        mutate([user = username_, secret](Store& store) { store.sign_in(user, secret->value); }, {});
+    } else if (page == Page::registration || page == Page::provider_setup) {
+        mutate([user = username_, name = name_, secret, page](Store& store) {
+            if (page == Page::provider_setup) store.create_provider(user, name, secret->value);
+            else store.register_student(user, name, secret->value);
+        }, "Account created. Sign in with your username.", [this, page] {
+            if (state.page == page) go(Page::roles, "auth-password");
+        });
+    }
 }
 
 Element Console::settings() {
@@ -448,7 +634,7 @@ Element Console::settings() {
     }, true);
     auto symbols = button("setting-ascii", state.ascii ? "Symbols: ASCII" : "Symbols: Unicode",
                           [this] { state.ascii = !state.ascii; });
-    auto back = button("setting-back", "Return to roles", [this] { go(Page::roles, "role-settings"); });
+    auto back = button("setting-back", "Return to sign in", [this] { go(Page::roles, "role-settings"); });
     return vbox({
         gap(), point("Settings", gold), gap(),
         label("APPEARANCE", pale_rose), std::move(reduced),
@@ -474,9 +660,7 @@ Element Console::navigation() {
         items.push_back(std::move(item));
         items.push_back(space(1));
     }
-    auto roles_button = button("nav-roles", width_ >= 60 ? "Return to roles" : "Roles",
-                               [this, student] { go(Page::roles, student ? "role-student" : "role-provider"); },
-                               false, false, "nav");
+    auto roles_button = button("nav-roles", "Log out", [this] { sign_out(); }, false, false, "nav");
     const int rule_width = width_;
     const auto marker = [this, rule_width](int target) {
         const int x = std::clamp(static_cast<int>(std::round(motion.slide("nav-position", target, 200, 0))),
@@ -500,7 +684,9 @@ Element Console::navigation() {
 
 Element Console::footer() {
     Element hint;
-    if (!notice_.empty()) {
+    if (working_) {
+        hint = label("Working...", gold);
+    } else if (!notice_.empty()) {
         const auto age = motion.elapsed(notice_started_);
         const bool bloom = !state.reduced_motion && age < 520;
         if (bloom) motion.slide("notice", 1, 520, 0);
@@ -520,6 +706,7 @@ Element Console::footer() {
 }
 
 Element Console::OnRender() {
+    receive_updates();
     const auto dimensions = Terminal::Size();
     rows_ = dimensions.dimy;
     width_ = std::min(dimensions.dimx - 4, 112);
@@ -533,7 +720,7 @@ Element Console::OnRender() {
     if (state.page == Page::startup && motion.elapsed(started_) >= 1400) go(Page::roles);
     const bool enough_room = width_ >= 39 && rows_ >= 16;
     if (!enough_room || state.reduced_motion || dialog_ != Dialog::none ||
-        (state.page != Page::roles && state.page != Page::home)) {
+        (!auth_page(state.page) && state.page != Page::home)) {
         ambient_.enable(false);
     }
     Element view;
@@ -541,7 +728,7 @@ Element Console::OnRender() {
         artwork_.reset(motion);
         if (state.page == Page::startup) go(Page::roles);
         view = vbox({point("BookTimer", gold), copy("Resize to at least 43 columns by 16 rows."),
-                     copy("Esc returns to the role menu.")}) | center;
+                     copy("Esc returns to sign in.")}) | center;
     } else if (state.page == Page::startup) {
         view = startup();
     } else {
@@ -549,18 +736,20 @@ Element Console::OnRender() {
         const bool portal = state.page >= Page::home;
         const std::string edition = student_page(state.page) ? "STUDENT" : "PROVIDER";
         auto header = hbox({point("BOOKTIMER", cream), label(" / AFTER HOURS", pale_rose), filler(),
-                            label(width_ < 58 ? "DEMO DATA" : "FICTIONAL DEMO", gold)});
+                            label(demo_data_ ? "DEMO DATA" : "", gold)});
         auto nav = portal ? navigation() : label(repeat(state.ascii ? "-" : "─", width_), border);
         const double entrance = motion.slide("page-entrance", 1, 245, 0);
         artwork_uncovered_ = entrance >= 1;
-        auto body = state.page == Page::roles ? roles() : state.page == Page::settings ? settings() :
+        auto body = auth_page(state.page) ? roles() : state.page == Page::settings ? settings() :
                     student_page(state.page) ? student_screen(*this) : provider_screen(*this);
         auto pane = std::make_shared<Viewport>(std::move(body), scroll_, maximum_scroll_, viewport_, reveal_focus_);
         reveal_focus_ = false;
         Element painted = pane;
         if (entrance < 1 && dialog_ == Dialog::none) painted = std::make_shared<Curtain>(std::move(painted), entrance);
-        auto mast = portal ? hbox({label(edition + " PORTAL", muted), filler(),
-                                  label("DEMO DATE  " + iso_date(demo_today), muted)}) : gap(0);
+        const int name_room = width_ - 43;
+        const auto account_name = portal && name_room >= 4 ? "  " + fit_text(state.account->name, name_room) : "";
+        auto mast = portal ? hbox({label(edition + " PORTAL" + account_name, muted), filler(),
+                                  label(std::string(demo_date_ ? "DEMO DATE  " : "MANILA  ") + iso_date(state.today), muted)}) : gap(0);
         view = vbox({gap(rows_ >= 26 ? 1 : 0), std::move(header), std::move(mast), gap(),
                      std::move(nav), std::move(painted) | flex, footer()}) |
                size(WIDTH, EQUAL, width_) | hcenter;
@@ -572,6 +761,7 @@ Element Console::OnRender() {
     if (find_if(controls_.begin(), controls_.end(), [this](const Control& item) { return item.id == focused_; }) ==
         controls_.end() && !controls_.empty()) focused_ = controls_.front().id;
     if (motion.running()) terminal_.RequestAnimationFrame();
+    preserve_list_positions_ = false;
     return std::move(view) | bgcolor(pigment(midnight));
 }
 
@@ -602,18 +792,19 @@ void Console::confirm(std::string title, std::string body, std::string action, s
 }
 
 void Console::exit_prompt() {
-    confirm("Close BookTimer?", "Books, orders, and study plans reset when you exit this demo.", "Exit BookTimer",
+    confirm("Close BookTimer?", "Your saved records are available when you sign in again.", "Exit BookTimer",
             [this] { ambient_.enable(false); terminal_.Exit(); });
 }
 
 void Console::show_calendar() {
-    month_ = parse_date(state.planner.deadline).value_or(demo_today);
+    month_ = parse_date(state.planner.deadline).value_or(state.today);
     open_dialog(Dialog::calendar, "cal-" + iso_date(month_));
 }
 
-void Console::show_book_picker() {
+void Console::show_book_picker(bool saved_only) {
     picker_search_.clear();
-    list_offsets_.erase("picker");
+    picker_saved_ = saved_only;
+    reset_list("picker");
     open_dialog(Dialog::book_picker, "picker-search");
 }
 
@@ -663,18 +854,22 @@ Element Console::calendar() {
 
 Element Console::book_picker() {
     std::vector<int> results;
-    for (const auto& book : state.books) if (matches(book, picker_search_)) results.push_back(book.id);
+    for (const auto& book : state.books) {
+        if (!matches(book, picker_search_)) continue;
+        if (!picker_saved_ || std::ranges::find(state.plans, book.id, &Plan::book_id) != state.plans.end())
+            results.push_back(book.id);
+    }
     auto search = input("picker-search", "Find a book", picker_search_, "Title or author", 60, false,
                         [this] { reset_list("picker"); });
     auto shelf = list("picker", results, state.planner.book_id, [this](int id) {
         const auto& book = *state.book(id);
         const int stock = state.available(book);
         return button("picker-" + std::to_string(id), fit_text(book.title, width_ < 55 ? 22 : 33), [this, id] {
-            state.planner.book_id = id;
+            if (picker_saved_ || state.planner.book_id != id) set_book_for_plan(id);
             close_dialog();
         }, false, id == state.planner.book_id, "picker",
         0, width_ >= 50 ? (stock > 0 ? "In stock" : book.restock ? "Restock due" : "Unavailable") : "");
-    }, "No books match.", rows_ < 23 ? 3 : 6);
+    }, picker_saved_ ? "No saved plans match." : "No books match.", rows_ < 23 ? 3 : 6);
     return vbox({std::move(search), gap(), std::move(shelf), gap(),
                  button("picker-close", "Close", [this] { close_dialog(); })});
 }
@@ -687,7 +882,7 @@ Element Console::modal() {
         heading = "Choose a deadline";
         content = calendar();
     } else if (dialog_ == Dialog::book_picker) {
-        heading = "Choose a fictional title";
+        heading = picker_saved_ ? "Saved study plans" : "Choose a title";
         content = book_picker();
     } else {
         heading = dialog_title_;
@@ -758,7 +953,7 @@ bool Console::mouse_event(Event event) {
         std::size_t cursor = hit->shown_from;
         while (cursor < value.size() && distance > 0) {
             const auto next = next_glyph(value, cursor);
-            distance -= string_width(std::string_view(value).substr(cursor, next - cursor));
+            distance -= hit->secret ? 1 : string_width(std::string_view(value).substr(cursor, next - cursor));
             cursor = next;
         }
         cursors_[hit->id] = cursor;
@@ -769,6 +964,8 @@ bool Console::mouse_event(Event event) {
 }
 
 bool Console::edit(Control& control, const Event& event) {
+    if (working_ && (event.is_character() || event == Event::CtrlU ||
+                     event == Event::Backspace || event == Event::Delete)) return true;
     auto& value = *control.field;
     auto& cursor = cursors_[control.id];
     const auto previous = previous_glyph(value, cursor);
@@ -778,7 +975,11 @@ bool Console::edit(Control& control, const Event& event) {
     else if (event == Event::ArrowRight) { cursor = next; changed = false; }
     else if (event == Event::Home) { cursor = 0; changed = false; }
     else if (event == Event::End) { cursor = value.size(); changed = false; }
-    else if (event == Event::CtrlU) { value.clear(); cursor = 0; }
+    else if (event == Event::CtrlU) {
+        if (control.secret) wipe(value);
+        else value.clear();
+        cursor = 0;
+    }
     else if (event == Event::Backspace) { value.erase(previous, cursor - previous); cursor = previous; }
     else if (event == Event::Delete) value.erase(cursor, next - cursor);
     else if (event.is_character()) {
@@ -817,8 +1018,8 @@ bool Console::OnEvent(Event event) {
         else if (state.page == Page::roles) {
             if (width_ < 39 || rows_ < 16) terminal_.Exit();
             else exit_prompt();
-        } else go(Page::roles, state.page == Page::settings ? "role-settings" :
-                  student_page(state.page) ? "role-student" : "role-provider");
+        } else if (state.account) sign_out();
+        else go(Page::roles, state.page == Page::settings ? "role-settings" : "auth-user");
         return true;
     }
     if (event == Event::Tab || event == Event::TabReverse) {
@@ -828,7 +1029,8 @@ bool Console::OnEvent(Event event) {
     auto current = std::ranges::find(controls_, focused_, &Control::id);
     if (current != controls_.end() && current->field && edit(*current, event)) return true;
     if (event == Event::Return || event == Event::Character(' ')) {
-        if (current != controls_.end() && !current->field && current->action) current->action();
+        if (event == Event::Return && current != controls_.end() && current->id == "auth-password") authenticate();
+        else if (current != controls_.end() && !current->field && current->action) current->action();
         else if (event == Event::Return) move_focus(1);
         return true;
     }

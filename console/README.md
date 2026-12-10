@@ -2,83 +2,106 @@
 
 **After Hours** · Every page counts.
 
-Phase C1 is an interactive terminal prototype with one fictional Student view and one Provider view. Both use the same session data and a fixed reference date of **December 10, 2026**. Restarting restores the sample books and orders.
+Phase C2 persists Student and Provider activity in a dedicated SQLite database. Two Console Edition processes on the same computer can sign in independently and see each other's relevant commits within the application.
 
 ## Build and run
 
-From the repository root, use PowerShell with the existing MSYS2 UCRT64 toolchain on your path.
+Use PowerShell with the existing MSYS2 UCRT64 toolchain on your path. This build pins SQLite **3.54.1**, libsodium **1.0.22**, and [FTXUI **v7.0.3**](https://github.com/ArthurSonzogni/FTXUI/releases/tag/v7.0.3). The verified compiler is GCC 16.2.0. The initial configure retrieves the pinned FTXUI source with Git. The executable runs offline and uses the existing UCRT64 DLLs.
 
 ```powershell
 cmake -S console -B console/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build console/build --parallel 6
+cmake --build console/build --parallel 5
 ctest --test-dir console/build --output-on-failure
-.\console\build\booktimer-console.exe
+.\console\build\booktimer-console.exe --setup-provider
 ```
 
-The build uses C++20, GCC 16.2.0, CMake 4.5.1, and Ninja 1.13.2 in the verified Windows environment. CMake FetchContent retrieves [FTXUI v7.0.3](https://github.com/ArthurSonzogni/FTXUI/releases/tag/v7.0.3) at commit `f921fad208912747c17d129a8ef75ec7624b6eec`. FTXUI is the only third-party application library. The first configure needs Git and access to the FTXUI repository. The executable runs offline.
+Choose **Set up Provider** and create the initial account. Subsequent launches use `.\console\build\booktimer-console.exe`. The public registration form creates Students. Usernames use 3–32 ASCII letters, digits, dots, underscores or hyphens and are matched without regard to letter case. Passwords use 15–128 bytes. The form masks them, and the database stores a salted Argon2id hash. Each running process has its own signed-in account. Log out from the portal navigation or press Esc.
 
-The Windows build applies a small patch to the pinned dependency to handle native console mouse records. FTXUI still owns the terminal event loop and terminal setup and restoration. Use Windows Terminal with TrueColor for the intended palette. FTXUI honors the `NO_COLOR` environment variable.
+## Data location and rehearsal options
 
-## Screens and controls
-
-| Area | What you can do |
+| Option | Behavior |
 | --- | --- |
-| Role selection and Settings | Skip the opening with Enter, Space, Esc, or the on-screen button. Enter either portal, set reduced motion or ASCII symbols, or exit. |
-| Student Home | See active plans, order count, and the next adjusted deadline. Open the planner from the desk shortcut. |
-| Study Planner | Search and choose a book, type a deadline or pick it on the calendar, adjust study days and confirmed extension days, read the live recommendation, and save or reset the form. |
-| Books and Student Orders | Search books, scroll the catalog, inspect prices and availability, change quantity, place an order, or start a plan. Filter order history and review pickup details. Cancel eligible orders through a dialog. |
-| Provider Overview and Inventory | Review pending orders, available copies, and pickups. Search stock, adjust copies on hand, or add a fictional title. |
-| Provider Orders and Pickups | Filter the queue, confirm or reject requests, schedule a pickup, mark it ready, then complete it. Confirmation reserves copies and completion removes them from stock. |
+| Standard launch | Uses `console-data/booktimer-console.sqlite3` beside the executable, regardless of the working directory. New databases start with zero titles and orders. |
+| `--db PATH` | Resolves the explicit path to an absolute path. Give both processes the same path for a shared rehearsal. |
+| `--demo-data` | Seeds fictional books once in a separate `booktimer-console-demo.sqlite3` database by default. With `--db`, choose a different file from your normal database. Pass the flag every time you open that demo database. You create its accounts through the same forms. |
+| `--demo-date YYYY-MM-DD` | Sets the date used by the planner and pickup validation. Both rehearsal processes should use the same date. Standard launches use the current calendar date in Manila. |
+| `--reduced-motion`, `--ascii` | Starts with static artwork or ASCII symbols. Settings can also change these for the running process. |
 
-Tab and Shift+Tab cycle through controls. Enter activates the focused control. Use arrow keys through menus, list rows, and calendar days. Esc dismisses a dialog or returns to the role menu. Click controls with the mouse and scroll lists with the wheel, arrow keys, or the on-screen scroll controls. Use Page Up and Page Down to scroll the page in compact layouts. In a text field, use Ctrl+U to clear it and Home or End to move the caret.
+Keep the database on a writable local filesystem. The Console Edition identifies its database with a distinct application ID and schema version. To make a copy, close all instances before copying the database and any remaining journal sidecars, or use SQLite's online backup API while it is live. Direct access to the database file is outside the security boundary of this classroom application. Local filesystem access controls who can read or alter it directly.
 
-Launch with `--reduced-motion` to also skip the opening. Use `--ascii` for ASCII artwork and decorative symbols. Settings apply until exit. Layouts stack below 86 terminal columns and show resize guidance below 43 columns or 16 rows.
+## Two-window demonstration
 
-In full motion, the opening fades in the wordmark and sweeps an accent bar across it. Role choices enter in sequence. Mouse hover interpolates foreground and background colors, and navigation indicators slide as focus or the active tab changes. Page entrances use a character-cell wipe. The planner animates its slack meter and day count, and the home and overview counters roll to their current values. Dialogs slide in, and success feedback has a brief animated marker.
+Use two terminal windows at the repository root. Run the following first in A and then in B with the same path. Supply fictional names and separate passwords through the forms.
 
-## C1.1 interactive artwork
+```powershell
+# A, for an isolated first run
+$db = Join-Path (Resolve-Path .\console\build) 'classroom-c2.sqlite3'
+.\console\build\booktimer-console.exe --db $db --setup-provider
 
-Hover over a star in the role selection or Student Home artwork to make it brighten. Click the window to send a shooting star across the panes. On Student Home, hover over the plant to increase its sway or click it to make it bounce. The effects ease back into independently timed twinkles and gentle leaf motion. These gestures leave keyboard focus on the current control. Reduced motion keeps the scene still, and ASCII mode uses characters for the same gestures.
+# B, in a separate terminal
+$db = Join-Path (Resolve-Path .\console\build) 'classroom-c2.sqlite3'
+.\console\build\booktimer-console.exe --db $db
+```
 
-## Review walkthrough
+1. In A, create the Provider account and sign in. In B, choose **Register as Student**, then sign in and open **Books**.
+2. Add a title with two copies in A's **Inventory**. Watch the title appear in B. For an input-preservation check, type part of the title into B's search before adding it.
+3. In B, choose **Create Study Plan**, enter a deadline and day counts, and save. Use **Saved plans** in the planner to reopen, edit or remove it.
+4. Open **Orders** in A. In B, return to **Books**, order one copy and accept the price in the dialog. Watch the pending order appear in A.
+5. Confirm the order in A. B reports **Confirmed** and the catalog has one available copy. In A, open the pickup form, assign a date, Manila time and location, and save. Watch B's selected order show the pickup details.
+6. In A, mark the order ready. Confirm **Complete pickup** after collection and payment. Both order details report the recorded payment. A's inventory shows one physical copy, zero reserved and one available.
+7. Close both applications. Reopen them with the same `--db` path, sign in again, and inspect the plan, order, pickup, payment, and inventory.
 
-1. Open Student → Study Planner. With a deadline of `2026-12-22`, seven study days, and zero extension days, **The Geometry of Rain** gives **BUY BY Dec 15**. Change the deadline to `2026-12-17` for **BUY NOW**. Restore December 22 and choose **Notes from the Lantern Lab** for **WAIT FOR RESTOCK** or **A Field Guide to Small Ideas** for **USE AN ALTERNATIVE**.
-2. In Books, find **The Geometry of Rain**, set the quantity, and place an order. Return to the role menu and open Provider → Orders. Confirm the new request, open the pickup form, save a location and time, mark the order ready, and complete it. Back in Student → Orders, verify the status and pickup record.
-3. In Provider → Inventory, add a book with a title, author, peso price, and opening stock. Find it through the Student catalog. Try a narrow window, then change the motion and symbol settings.
+The planner uses `adjusted deadline = original deadline + confirmed extension`, `latest buy = adjusted deadline - study days`, and `slack = latest buy - reference date`. It checks available copies and restock estimates to choose **BUY NOW**, **BUY BY**, **WAIT FOR RESTOCK**, or **USE AN ALTERNATIVE**. The optional demo books paired with `--demo-date 2026-12-10` make it easy to show each branch. Use December 22 and seven study days. Geometry gives BUY BY, Lantern Lab gives WAIT FOR RESTOCK, and Field Guide gives USE AN ALTERNATIVE. Change the Geometry deadline to December 17 for BUY NOW.
 
-## Source layout
+## Database and synchronization
 
-| File | Responsibility |
+| Object | What it holds |
 | --- | --- |
-| `src/main.cpp` | Reads command-line flags and starts the FTXUI app. |
-| `src/state.*` | Holds the demo records in vectors, validates edits, and checks the allowed order status changes. |
-| `src/schedule.*` | Uses standard calendar dates and day arithmetic. The three calculations are adjusted deadline, latest buying date, and slack. The recommendation also checks stock and the estimated restock date. These files compile without FTXUI. |
-| `src/ui.*` | Builds shared controls and navigation. It uses each control's rendered cell rectangle for mouse hit tests and keeps keyboard focus visible while scrolling. |
-| `src/animation.*` | Tracks time-based easing with `std::chrono::steady_clock`. Short animations request frames while active. A stoppable worker posts occasional redraw events for the ambient artwork. |
-| `src/artwork.*` | Draws the existing Canvas scenes and their mouse effects. Mouse hit tests use the artwork's position and the visible portion after clipping. |
-| `src/student.cpp`, `src/provider.cpp` | Build each role's screens and connect controls to the shared state. |
-| `tests/model_test.cpp` | Checks scheduling boundaries, price arithmetic, reservations, cancellation, and pickup completion without a terminal. |
+| `accounts` | Unique username, display name, role, and password hash. A partial unique index permits one Provider. |
+| `books` and `inventory` view | Book details, price in centavos, on-hand stock, and an optional restock date. The view sums reservations from confirmed and ready orders. |
+| `plans` | One plan per Student and title. A revision checks stale edits. A removed plan retains its revision so an old form cannot overwrite a recreated plan. |
+| `orders` | Student and book references, title, author and price snapshots, quantity, status, revision, and a cancellation or rejection note. |
+| `pickups` and `payments` | At most one pickup and one payment per order. Payment stores the Provider, exact amount, and recorded time. |
+| `console_settings` | Marks a database as normal or demo when it is initialized. |
 
-## Terminal captures
+A single worker owns each instance's SQLite connection. It enables foreign keys, requests WAL, and checks [SQLite's `data_version`](https://sqlite.org/pragma.html#pragma_data_version) about every 500 ms. When another connection commits, the worker reads a consistent snapshot. Successful local mutations request a snapshot immediately. The UI retains selection, scroll position and drafts as it applies the snapshot. Argon2id and SQLite execute on the worker, and FTXUI receives the results as events. [SQLite WAL documentation](https://sqlite.org/wal.html)
 
-These images were rendered from ANSI output captured while running the actual executable in a Windows pseudoconsole. They show the app's terminal cells without Windows Terminal window chrome.
+An immediate write transaction makes each stock or order decision against current records. Pending orders leave stock available. Confirmed and ready orders reserve copies through their status. Cancelling a pending or confirmed order retains its history and releases any reservation. Completion records one payment, deducts physical stock, and releases the reservation in the same transaction. A stale order, price quote, inventory edit, study plan, or pickup edit must be reviewed again before the application accepts it. [libsodium password hashing documentation](https://doc.libsodium.org/password_hashing/default_phf)
 
-- [Opening](screenshots/startup.png) and [role selection](screenshots/roles.png)
-- [Student home](screenshots/student-home.png), [study planner](screenshots/study-planner.png), and [calendar](screenshots/planner-calendar.png)
-- [Catalog](screenshots/catalog.png), [Provider inventory](screenshots/provider-inventory.png), and [pickups](screenshots/provider-pickups.png)
-- [Compact layout](screenshots/compact.png)
+## Interface and source
+
+Tab and Shift+Tab move focus. Enter selects, Esc dismisses dialogs or logs out, and Page Up and Page Down scroll compact views. Menus, forms, and calendars support the mouse. On Student Home, hover over the plant or click it. The window artwork on Student Home and the sign-in screen responds to star hover and window clicks. Reduced motion keeps it still. Live book and order changes briefly highlight affected rows. The captures in `screenshots/` show the approved C1 design before authentication and persistence were connected.
+
+| Files | Responsibility |
+| --- | --- |
+| `src/main.cpp` | Reads the launch options and resolves the database beside the executable. |
+| `src/schema.sql`, `src/store.*` | Define the database tables and indexes. The store validates accounts, reads snapshots, and applies prepared statements in transactions. |
+| `src/async_store.*` | Runs the database and authentication work, checks for external commits, and hands snapshots back to FTXUI. |
+| `src/state.*`, `src/schedule.*` | Represent a read-only database snapshot plus UI drafts, format values, and calculate recommendations with standard calendar arithmetic. |
+| `src/ui.*`, `src/student.cpp`, `src/provider.cpp` | Render controls and connect them to the worker without blocking the UI. |
+| `src/artwork.*`, `src/animation.*` | Render the After Hours scenes and schedule elapsed-time animations. |
+| `tests/model_test.cpp` | Exercises calendar rules, authentication, isolation, concurrency, stock, payments, locks and persistence. |
 
 ## Verification
 
-- The Windows Release build and `ctest --test-dir console/build --output-on-failure` passed. The model test covers all four recommendations, date boundaries, maximum order totals, stock reservations, cancellation, and pickup completion.
-- The automated Windows pseudoconsole run fed keyboard events and native Windows mouse records to the executable. It verified the opening and exit, forward and reverse focus, hover, clicks, wheel scrolling, planner inputs and calendar, inventory validation, the order and pickup workflow, and appearance settings.
-- The local review harness ran with `python console/build/verify-c1.py`. It used a mouse-record helper built with `g++ -std=c++20 console/build/conpty-mouse.cpp -o console/build/conpty-mouse.exe`. Its files are under the ignored build directory.
-- The resize path changed the same running session from 118×31 to 60×22, 43×16, and 36×12, then back to 118×31. The test checked mouse navigation after resizing and the small-window guidance. It also checked that the reduced-motion role screen produced no idle output during a short sample.
-- The captures were reviewed visually. A manual Windows Terminal session, including its physical mouse behavior and any emulator-specific flicker, remains for owner review.
-- The C1.1 review ran `python console/build/verify-c1-1.py` with the same pseudoconsole helper. It sampled terminal frames for twinkle timing, stronger hover sway, bounce and settle, brightening and fade, and shooting-star travel. It exercised mouse hit regions after scrolling at 60×22, while clipped at 43×16, and after restoring 118×31. It also checked keyboard focus, ASCII gestures, a static reduced-motion scene, and clean exit.
+The Windows Release build passed. `ctest --test-dir console/build --output-on-failure --repeat until-fail:3` passed all three runs. The tests include concurrent setup, duplicate usernames, invalid credentials, ownership and role checks, a last-copy race, stale edits, a concurrent completion race, WAL reads during a writer lock, bounded busy errors, and reopening the database.
 
-## C1 limits
+The local Windows pseudoconsole harness ran with `python -u console/build/verify-c2.py` against two independent executable processes and a new database. It checked unfinished search and planner input, an open calendar during an external update, keyboard and native mouse input, navigation during a writer lock, resizing, and persistence after restarting both processes. The Student shelf continued animating with live polling and used about 1% of one logical core during a three-second idle sample.
 
-The prototype uses a single fictional student, one book per order, and session-only records and settings. The simplified order workflow goes from confirmed to ready after pickup scheduling. Price, stock, pickup time, and the demo reference date are intentionally bounded for the prototype. Keyboard entry supports editing text and scrolling it horizontally. The catalog searches ASCII case-insensitively.
+| Update | Observed commit to visible | Input to visible |
+| --- | ---: | ---: |
+| New book | 139 ms | 164 ms |
+| New order | 342 ms | 355 ms |
+| Confirmation | 401 ms | 425 ms |
+| Pickup assignment | 493 ms | 522 ms |
+| Completion and payment | 262 ms | 285 ms |
 
-Suggested C1.1 Git message is `Add interactive After Hours artwork`.
+The harness sampled an independent SQLite reader and the receiving application's terminal output roughly every 10 ms. The values describe this test run on a local machine.
+
+Separate checks opened the same installation-local database from two working directories, checked the actual Manila date and ASCII mode, and exercised all four planner outcomes using a new demo database.
+
+## Limits
+
+C2 is for separate processes on one machine. It loads the catalog and authorized order list into each process, so the polling design is sized for classroom workloads. Checkout uses one title per order. Completion records payment at pickup. Authentication is per process and does not persist a session across restarts. Windows Terminal physical mouse behavior and emulator-specific flicker still need a manual check.
+
+Suggested checkpoint message is `Persist BookTimer Console records and synchronize live instances`.

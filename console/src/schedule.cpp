@@ -7,6 +7,10 @@
 namespace booktimer {
 using namespace std::chrono;
 
+Date manila_date(system_clock::time_point instant) {
+    return floor<days>(instant + hours{8});
+}
+
 std::optional<int> whole_number(std::string_view text, int maximum) {
     if (text.empty() || text.front() < '0' || text.front() > '9') return {};
     int value = 0;

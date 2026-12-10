@@ -24,7 +24,7 @@ Element home(Console& ui) {
     int active_plans = 0;
     for (const auto& plan : state.plans) {
         const Date effective = plan.deadline + std::chrono::days{plan.extension_days};
-        if (effective >= demo_today) {
+        if (effective >= state.today) {
             ++active_plans;
             if (!upcoming || effective < *upcoming) upcoming = effective;
         }
@@ -88,28 +88,56 @@ Element planner(Console& ui) {
             ui.notify(validation, true);
             return;
         }
-        ui.state.save_plan({ui.state.planner.book_id, *date, *days_needed, *extra});
-        ui.notify("Study plan saved for this session.");
+        const int id = ui.state.planner.book_id;
+        const Plan plan{id, *date, *days_needed, *extra, ui.state.planner.revision};
+        ui.perform([plan](Store& store) { return store.save_plan(plan); }, "Study plan saved.", [&ui, plan](int revision) {
+            if (ui.state.planner.book_id == plan.book_id && ui.state.planner.revision == plan.revision)
+                ui.state.planner.revision = revision;
+        });
     }, true);
     auto reset = ui.button("planner-reset", "Reset inputs", [&ui] {
         const int id = ui.state.planner.book_id;
+        const int revision = ui.state.planner.revision;
         ui.state.planner = {};
         ui.state.planner.book_id = id;
+        ui.state.planner.revision = revision;
+        ui.state.planner.deadline = iso_date(std::min(last_input_date, ui.state.today + std::chrono::days{12}));
         ui.notify("Planner inputs reset.");
     });
+    auto saved = ui.button("planner-saved", "Saved plans", [&ui] { ui.show_book_picker(true); });
+    const auto existing = std::ranges::find(state.plans, form.book_id, &Plan::book_id);
+    const int saved_revision = existing == state.plans.end() ? 0 : existing->revision;
     // The date field stays adjacent to its calendar button at the minimum width.
     auto date_row = hbox({std::move(deadline) | size(WIDTH, EQUAL, 16), space(1), std::move(calendar)});
-    auto form_panel = vbox({
+    Elements form_lines{
         point("PLAN INPUTS", muted), gap(), hbox({std::move(selector)}),
         copy(book ? book->title : "No title selected", cream), gap(),
         label("Deadline (YYYY-MM-DD)", muted), std::move(date_row), gap(),
         std::move(study), std::move(extension), gap(),
-        hbox({std::move(save), space(2), std::move(reset)})
-    });
+        hbox({std::move(save), space(2), std::move(reset)}), hbox({std::move(saved)})
+    };
+    if (saved_revision != form.revision) {
+        form_lines.push_back(copy("The saved plan changed. Reload to edit its latest version.", pale_rose));
+        form_lines.push_back(hbox({ui.button("planner-reload", "Reload plan", [&ui] {
+            ui.set_book_for_plan(ui.state.planner.book_id);
+        })}));
+    }
+    if (saved_revision && saved_revision == form.revision) {
+        form_lines.push_back(hbox({ui.button("planner-remove", "Remove plan", [&ui, id = form.book_id, saved_revision] {
+            ui.confirm("Remove this study plan?", "You can create a new plan for the same title later.",
+                       "Remove plan", [&ui, id, saved_revision] {
+                ui.mutate([id, saved_revision](Store& store) { store.remove_plan(id, saved_revision); },
+                          "Study plan removed.", [&ui, id] {
+                              if (ui.state.planner.book_id == id) ui.set_book_for_plan(id);
+                          });
+            });
+        })}));
+    }
+    auto form_panel = vbox(std::move(form_lines));
 
     Element recommendation;
     if (validation.empty()) {
-        const Preview dates = preview(*date, *days_needed, *extra, demo_today, state.available(*book), book->restock);
+        const Preview dates = preview(*date, *days_needed, *extra, state.today, state.available(*book), book->restock);
         auto guidance = wording(dates, *book);
         const auto rolling = std::lround(ui.motion.slide("planner-slack", dates.slack, 410, 0));
         const auto meter = ui.motion.slide("planner-meter", std::clamp(dates.slack / 14.0, 0.0, 1.0), 430, 0);
@@ -145,7 +173,7 @@ Element catalog(Console& ui) {
     auto& state = ui.state;
     std::vector<int> results;
     for (const auto& book : state.books) if (matches(book, state.catalog_search)) results.push_back(book.id);
-    if (std::ranges::find(results, state.catalog_book) == results.end() && !results.empty()) {
+    if (!state.catalog_book && !results.empty()) {
         state.catalog_book = results.front();
         state.quantity = 1;
     }
@@ -158,16 +186,16 @@ Element catalog(Console& ui) {
         return ui.button("catalog-" + std::to_string(id), fit_text(book.title, title_width), [&ui, id] {
             if (ui.state.catalog_book != id) ui.state.quantity = 1;
             ui.state.catalog_book = id;
-        }, false, ui.state.catalog_book == id, "catalog", 0, stock > 0 ? std::to_string(stock) + " left" : "Out");
-    }, "No titles match your search.", ui.short_window() ? 5 : 7);
+        }, false, ui.state.catalog_book == id, "catalog", 0, stock > 0 ? std::to_string(stock) + " left" : "Out",
+           ui.book_activity(id));
+    }, state.books.empty() ? "Nothing on the shelves yet." : "No titles match your search.", ui.short_window() ? 5 : 7);
     auto shelf = vbox({std::move(search), gap(), std::move(list)});
 
     Element panel = slab(vbox({gap(), copy("Select a title to see its price and availability."), gap()}));
-    if (!results.empty()) {
-        const auto& book = *state.book(state.catalog_book);
+    if (const auto* selected = state.book(state.catalog_book)) {
+        const auto& book = *selected;
         const int id = book.id;
         const int available = state.available(book);
-        state.quantity = std::clamp(state.quantity, 1, std::max(1, available));
         Elements lines{
             gap(), copy(book.title, gold) | bold, copy(book.author), copy(book.subject), gap(),
             point(price_label(book.price)), label(available > 0 ? std::to_string(available) + " available" : "Out of stock",
@@ -177,7 +205,7 @@ Element catalog(Console& ui) {
         if (available > 0) {
             auto less = ui.button("qty-less", "-", [&ui] { ui.state.quantity = std::max(1, ui.state.quantity - 1); });
             auto more = ui.button("qty-more", "+", [&ui, available] {
-                ui.state.quantity = std::min(available, ui.state.quantity + 1);
+                if (ui.state.quantity < available) ++ui.state.quantity;
             });
             lines.push_back(gap());
             lines.push_back(hbox({label("Copies", muted), space(2), std::move(less), space(1),
@@ -189,22 +217,28 @@ Element catalog(Console& ui) {
         }, true);
         lines.push_back(gap());
         lines.push_back(hbox({std::move(plan)}));
-        if (available > 0) {
+        if (available > 0 && state.quantity <= available) {
             auto order = ui.button("catalog-order", "Order Book", [&ui, id] {
                 const auto* item = ui.state.book(id);
                 if (!item) return;
                 const int qty = ui.state.quantity;
-                ui.confirm("Place demo order?", item->title + " / " + std::to_string(qty) + " copies / " +
+                const int price = item->price;
+                ui.confirm("Place order?", item->title + " / " + std::to_string(qty) + " copies / " +
                            price_label(std::int64_t{qty} * item->price) + ". Pay at pickup when confirmed.", "Place order",
-                           [&ui, id, qty] {
-                               auto error = ui.state.place_order(id, qty);
-                               if (error.empty()) {
-                                   ui.go(Page::student_orders, "history-" + std::to_string(ui.state.student_order));
-                                   ui.notify("Order " + order_ref(ui.state.student_order) + " placed.");
-                               } else ui.notify(std::move(error), true);
+                           [&ui, id, qty, price] {
+                               ui.perform([id, qty, price](Store& store) { return store.place_order(id, qty, price); },
+                                          {}, [&ui, id](int order) {
+                                   if (ui.state.page == Page::books && ui.state.catalog_book == id) {
+                                       ui.state.student_order = order;
+                                       ui.go(Page::student_orders, "history-" + std::to_string(order));
+                                   }
+                                   ui.notify("Order " + order_ref(order) + " placed.");
+                               });
                            });
             });
             lines.push_back(hbox({std::move(order)}));
+        } else if (available > 0) {
+            lines.push_back(copy("Lower the quantity to the available copies.", pale_rose));
         }
         lines.push_back(gap());
         panel = slab(vbox(std::move(lines)), available > 0 ? sage : rose);
@@ -218,14 +252,14 @@ Element history(Console& ui) {
     for (const auto& order : state.orders) {
         if (!state.open_orders_only || active(order.status)) results.push_back(order.id);
     }
-    if (std::ranges::find(results, state.student_order) == results.end()) {
+    if (!state.order(state.student_order)) {
         state.student_order = results.empty() ? 0 : results.front();
     }
     auto filter = ui.button("history-filter", state.open_orders_only ? "Filter: Open orders" : "Filter: All orders",
                             [&ui] { ui.state.open_orders_only = !ui.state.open_orders_only; });
     auto list = ui.list("history", results, state.student_order, [&ui](int id) {
         const auto& order = *ui.state.order(id);
-        return hbox({space(1) | bgcolor(pigment(status_ink(order.status))),
+        return hbox({space(1) | bgcolor(pigment(ui.order_activity(order))),
                      ui.button("history-" + std::to_string(id), order_ref(id), [&ui, id] { ui.state.student_order = id; },
                                false, ui.state.student_order == id, "history", 0, status_name(order.status)) | xflex});
     }, state.open_orders_only ? "You have no open orders." : "You have no orders yet.", ui.short_window() ? 5 : 7);
@@ -236,11 +270,11 @@ Element history(Console& ui) {
         if (order->status == Status::pending || order->status == Status::confirmed) {
             const int id = order->id;
             lines.push_back(gap());
-            lines.push_back(hbox({ui.button("history-cancel", "Cancel order", [&ui, id] {
+            lines.push_back(hbox({ui.button("history-cancel", "Cancel order", [&ui, id, revision = order->revision] {
                 ui.confirm("Cancel " + order_ref(id) + "?", "The order will stay in your history. Any reserved copies will be released.",
-                           "Cancel order", [&ui, id] {
-                               ui.result(ui.state.change_order(id, Status::cancelled), "Order cancelled.");
-                               if (ui.state.open_orders_only) ui.focus("history-filter");
+                           "Cancel order", [&ui, id, revision] {
+                               ui.mutate([id, revision](Store& store) { store.change_order(id, revision, Status::cancelled); },
+                                         "Order cancelled.");
                            });
             })}));
         }

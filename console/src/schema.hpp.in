@@ -1,0 +1,4 @@
+#pragma once
+namespace booktimer {
+inline constexpr char console_schema[] = R"schema(@CONSOLE_SCHEMA@)schema";
+}
